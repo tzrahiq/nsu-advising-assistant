@@ -97,6 +97,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         return;
       }
 
+      if (request.action === 'RELOAD_EXTENSION') {
+        sendResponse({ reloading: true });
+        setTimeout(() => {
+          chrome.runtime.reload();
+        }, 100);
+        return;
+      }
+
       if (request.action === 'OPEN_PORTAL') {
         const defaultUrl = 'https://advising.northsouth.edu/students/advising';
         const tabs = await chrome.tabs.query({

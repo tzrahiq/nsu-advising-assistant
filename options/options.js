@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const inputClosedDelay = document.getElementById('setting-closed-delay');
   const inputReloadMode = document.getElementById('setting-reload-mode');
   const inputAutoPairLabs = document.getElementById('setting-autopair-labs');
+  const inputBlockFinals = document.getElementById('setting-block-finals');
   const inputAutoStart = document.getElementById('setting-autostart');
   const inputAutoRedirect = document.getElementById('setting-autoredirect');
   const inputAutoSubmitCaptcha = document.getElementById('setting-autosubmit-captcha');
@@ -100,6 +101,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     inputClosedDelay.value = settings.refreshDelayOnClosed || 30;
     if (inputReloadMode) inputReloadMode.value = settings.reloadMode || 'background';
     if (inputAutoPairLabs) inputAutoPairLabs.checked = Boolean(settings.autoPairLabs);
+    if (inputBlockFinals) inputBlockFinals.checked = Boolean(settings.blockSameDayFinals);
     if (inputAutoStart) inputAutoStart.checked = Boolean(settings.autoStartOnAdvising);
     if (inputAutoRedirect) inputAutoRedirect.checked = Boolean(settings.autoRedirectToAdvising);
     if (inputAutoSubmitCaptcha) inputAutoSubmitCaptcha.checked = Boolean(settings.autoSubmitCaptcha);
@@ -286,6 +288,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       refreshDelayOnClosed: parseInt(inputClosedDelay.value, 10) || 30,
       reloadMode: inputReloadMode ? inputReloadMode.value : 'background',
       autoPairLabs: inputAutoPairLabs ? inputAutoPairLabs.checked : true,
+      blockSameDayFinals: inputBlockFinals ? inputBlockFinals.checked : false,
       autoStartOnAdvising: inputAutoStart ? inputAutoStart.checked : false,
       autoRedirectToAdvising: inputAutoRedirect ? inputAutoRedirect.checked : true,
       autoSubmitCaptcha: inputAutoSubmitCaptcha ? inputAutoSubmitCaptcha.checked : true,
@@ -338,7 +341,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function getActionColor(act) {
     if (act === 'SAVED') return '#34d399';
     if (act === 'UPGRADE') return '#38bdf8';
-    if (act === 'ALERT' || act === 'CLASH') return '#fbbf24';
+    if (act === 'ALERT' || act === 'CLASH' || act === 'FINALS') return '#fbbf24';
     if (act === 'ERROR') return '#f87171';
     return '#cbd5e1';
   }

@@ -435,7 +435,7 @@
   color: #38bdf8;
 }
 
-.rds-hud-log-action.ALERT, .rds-hud-log-action.CLASH {
+.rds-hud-log-action.ALERT, .rds-hud-log-action.CLASH, .rds-hud-log-action.FINALS {
   color: #fbbf24;
 }
 

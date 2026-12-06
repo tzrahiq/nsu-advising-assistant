@@ -1,5 +1,6 @@
 const assert = require('assert');
 const RDSParser = require('./utils/parser.js');
+const RDSFinals = require('./utils/finals.js');
 const RDSStorage = require('./utils/storage.js');
 const RDSUpdater = require('./utils/updater.js');
 
@@ -212,7 +213,150 @@ assert.strictEqual(RDSUpdater.compareVersions('v1.2.0', '1.1.9'), 1);
 assert.strictEqual(RDSUpdater.compareVersions('1.0.0', '1.0.0'), 0);
 assert.strictEqual(RDSUpdater.compareVersions('1.0.0', '1.0.1'), -1);
 
+// 18. Test Same-Day Final Exam Detection (RDSFinals)
+// 18a. Slot index mapping & group lookup table
+assert.strictEqual(RDSFinals.getSlotIndex('ST 08:00 AM - 09:30 AM'), 1);
+assert.strictEqual(RDSFinals.getSlotIndex('MW 09:40 AM - 11:10 AM'), 2);
+assert.strictEqual(RDSFinals.getSlotIndex('RA 11:20 AM - 12:50 PM'), 3);
+assert.strictEqual(RDSFinals.getSlotIndex('ST 01:00 PM - 02:30 PM'), 4);
+assert.strictEqual(RDSFinals.getSlotIndex('MW 02:40 PM - 04:10 PM'), 5);
+assert.strictEqual(RDSFinals.getSlotIndex('RA 04:20 PM - 05:50 PM'), 6);
+assert.strictEqual(RDSFinals.getSlotIndex('ST 06:00 PM - 07:30 PM'), 7);
+
+assert.strictEqual(RDSFinals.getFinalGroup(1), 'A');
+assert.strictEqual(RDSFinals.getFinalGroup(3), 'A');
+assert.strictEqual(RDSFinals.getFinalGroup(5), 'A');
+assert.strictEqual(RDSFinals.getFinalGroup(7), 'A');
+assert.strictEqual(RDSFinals.getFinalGroup(2), 'B');
+assert.strictEqual(RDSFinals.getFinalGroup(4), 'B');
+assert.strictEqual(RDSFinals.getFinalGroup(6), 'B');
+assert.strictEqual(RDSFinals.getFinalGroup(null), null);
+assert.strictEqual(RDSFinals.getFinalGroup(99), null);
+
+// 18b. Same day cluster (ST/MW/RA) + Same Group A, non-adjacent pairs -> true
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'ST 08:00 AM - 09:30 AM', 'EEE141.2', 'ST 11:20 AM - 12:50 PM'), true, 'ST 08:00 & ST 11:20');
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'MW 11:20 AM - 12:50 PM', 'EEE141.2', 'MW 02:40 PM - 04:10 PM'), true, 'MW 11:20 & MW 02:40');
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'RA 02:40 PM - 04:10 PM', 'EEE141.2', 'RA 06:00 PM - 07:30 PM'), true, 'RA 02:40 & RA 06:00');
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'ST 08:00 AM - 09:30 AM', 'EEE141.2', 'ST 06:00 PM - 07:30 PM'), true, 'ST 08:00 & ST 06:00');
+
+// 18c. Same day cluster + Same Group B pairs -> true
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'ST 09:40 AM - 11:10 AM', 'EEE141.2', 'ST 01:00 PM - 02:30 PM'), true, 'ST 09:40 & ST 01:00');
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'MW 01:00 PM - 02:30 PM', 'EEE141.2', 'MW 04:20 PM - 05:50 PM'), true, 'MW 01:00 & MW 04:20');
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'RA 09:40 AM - 11:10 AM', 'EEE141.2', 'RA 04:20 PM - 05:50 PM'), true, 'RA 09:40 & RA 04:20');
+
+// 18d. All adjacent slot pairs on same day cluster -> false
+const slotTimes = [
+  'ST 08:00 AM - 09:30 AM', // 1
+  'ST 09:40 AM - 11:10 AM', // 2
+  'ST 11:20 AM - 12:50 PM', // 3
+  'ST 01:00 PM - 02:30 PM', // 4
+  'ST 02:40 PM - 04:10 PM', // 5
+  'ST 04:20 PM - 05:50 PM', // 6
+  'ST 06:00 PM - 07:30 PM'  // 7
+];
+for (let i = 0; i < slotTimes.length - 1; i++) {
+  assert.strictEqual(
+    RDSFinals.haveSameDayFinals('CSE215.1', slotTimes[i], 'EEE141.2', slotTimes[i + 1]),
+    false,
+    `Adjacent slots ${i + 1} & ${i + 2} must NOT share final day`
+  );
+}
+
+// 18e. Different groups or different day clusters (RA vs ST vs MW) -> false
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'ST 08:00 AM - 09:30 AM', 'EEE141.2', 'ST 01:00 PM - 02:30 PM'), false, 'ST 08:00 & ST 01:00');
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'MW 06:00 PM - 07:30 PM', 'EEE141.2', 'MW 04:20 PM - 05:50 PM'), false, 'MW 06:00 & MW 04:20');
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'RA 08:00 AM - 09:30 AM', 'EEE141.2', 'ST 08:00 AM - 09:30 AM'), false, 'RA 08:00 (01 Sep) vs ST 08:00 (03 Sep)');
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'ST 08:00 AM - 09:30 AM', 'EEE141.2', 'MW 11:20 AM - 12:50 PM'), false, 'ST 08:00 (03 Sep) vs MW 11:20 (06 Sep)');
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'RA 09:40 AM - 11:10 AM', 'EEE141.2', 'MW 01:00 PM - 02:30 PM'), false, 'RA 09:40 (02 Sep) vs MW 01:00 (07 Sep)');
+
+// 18f. Same slot & same day cluster, both theory -> true
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'ST 08:00 AM - 09:30 AM', 'EEE141.2', 'ST 08:00 AM - 09:30 AM'), true, 'Same slot & day cluster both theory -> true');
+
+// 18g. Labs exempt (with theory in same group, own theory, two labs, findFinalsConflicts)
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215L.1', 'ST 08:00 AM - 09:30 AM', 'EEE154.1', 'ST 11:20 AM - 12:50 PM'), false, 'Lab + theory same group -> false');
+assert.strictEqual(RDSFinals.haveSameDayFinals('EEE154.1', 'ST 11:20 AM - 12:50 PM', 'CSE215L.1', 'ST 08:00 AM - 09:30 AM'), false, 'Theory + lab same group -> false');
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'ST 08:00 AM - 09:30 AM', 'CSE215L.1', 'ST 11:20 AM - 12:50 PM'), false, 'Theory + own lab same group -> false');
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215L.1', 'ST 08:00 AM - 09:30 AM', 'EEE141L.1', 'MW 11:20 AM - 12:50 PM'), false, 'Two labs same group -> false');
+
+const labFinalsCheck = RDSFinals.findFinalsConflicts('CSE215L.1', 'ST 08:00 AM - 09:30 AM', [
+  { fullCode: 'EEE154.1', course: 'EEE154', baseCourse: 'EEE154', timeText: 'ST 11:20 AM - 12:50 PM' }
+]);
+assert.strictEqual(labFinalsCheck.hasConflict, false, 'Lab must never trigger finals warning or block');
+
+// 18h. Time format variants & unknown/null times (logs warning, zero false positives)
+assert.strictEqual(RDSFinals.getSlotIndex('ST   8:00 AM - 9:30 AM'), 1, 'No leading zero + extra spaces');
+assert.strictEqual(RDSFinals.getSlotIndex(' 8:00  am '), 1, 'Start time only + lowercase + whitespace');
+assert.strictEqual(RDSFinals.getSlotIndex('MW 1:00 PM - 2:30 PM'), 4, '1:00 PM without leading zero');
+assert.strictEqual(RDSFinals.getSlotIndex(null), null, 'null time safely returns null');
+assert.strictEqual(RDSFinals.getSlotIndex(''), null, 'empty time safely returns null');
+
+const origFinalsWarn = console.warn;
+let finalsWarned = false;
+console.warn = () => { finalsWarned = true; };
+assert.strictEqual(RDSFinals.getSlotIndex('ST 10:00 AM - 11:30 AM'), null, 'Non-standard slot returns null');
+assert.strictEqual(RDSFinals.getSlotIndex('TBA'), null, 'TBA returns null');
+console.warn = origFinalsWarn;
+assert.strictEqual(finalsWarned, true, 'Unknown non-empty slot text should log a warning');
+
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', 'TBA', 'EEE141.2', 'ST 08:00 AM - 09:30 AM'), false, 'Unknown time produces no clash');
+assert.strictEqual(RDSFinals.haveSameDayFinals('CSE215.1', null, 'EEE141.2', 'ST 08:00 AM - 09:30 AM'), false, 'Null time produces no clash');
+
+// 18i. Multi-slot courses (including S/T -> ST cluster matching)
+const origWarnMulti = console.warn;
+console.warn = () => {};
+assert.strictEqual(
+  RDSFinals.haveSameDayFinals('CSE215.1', 'S 08:00 AM - 09:30 AM, T 10:00 AM - 11:30 AM', 'EEE141.2', 'ST 11:20 AM - 12:50 PM'),
+  true,
+  'Multi-slot first slot S matches ST Group A'
+);
+assert.strictEqual(
+  RDSFinals.haveSameDayFinals('CSE215.1', 'S 10:00 AM - 11:30 AM, T 09:40 AM - 11:10 AM', 'EEE141.2', 'ST 04:20 PM - 05:50 PM'),
+  true,
+  'Multi-slot second slot T matches ST Group B'
+);
+assert.strictEqual(
+  RDSFinals.haveSameDayFinals('CSE215.1', 'S 10:00 AM - 11:30 AM, T 09:40 AM - 11:10 AM', 'EEE141.2', 'MW 04:20 PM - 05:50 PM'),
+  false,
+  'Multi-slot S/T Group B vs MW Group B -> false (separate day clusters)'
+);
+assert.strictEqual(
+  RDSFinals.haveSameDayFinals('CSE215.1', 'S 10:00 AM - 11:30 AM, T 09:40 AM - 11:10 AM', 'EEE141.2', 'ST 08:00 AM - 09:30 AM'),
+  false,
+  'Multi-slot Group B vs Group A -> false'
+);
+console.warn = origWarnMulti;
+
+// 18j. Optional slot-only mode override ({ considerDayPattern: false }) & bare times
+assert.strictEqual(
+  RDSFinals.haveSameDayFinals('CSE215.1', 'ST 08:00 AM - 09:30 AM', 'EEE141.2', 'MW 11:20 AM - 12:50 PM', { considerDayPattern: false }),
+  true,
+  'With considerDayPattern:false, different day patterns in Group A match by slot'
+);
+assert.strictEqual(
+  RDSFinals.haveSameDayFinals('CSE215.1', '08:00 AM - 09:30 AM', 'EEE141.2', '11:20 AM - 12:50 PM'),
+  true,
+  'Bare times without day pattern fall back to slot group comparison'
+);
+
+// 18k. findFinalsConflicts swap-ignore & storage default blockSameDayFinals === false
+const finalsConflictRes = RDSFinals.findFinalsConflicts(
+  'CSE215.3',
+  'ST 08:00 AM - 09:30 AM',
+  [
+    { fullCode: 'CSE215.1', course: 'CSE215', baseCourse: 'CSE215', timeText: 'ST 11:20 AM - 12:50 PM' }, // Same course being swapped -> ignore
+    { fullCode: 'EEE141.2', course: 'EEE141', baseCourse: 'EEE141', timeText: 'ST 11:20 AM - 12:50 PM' }, // ST + Group A -> clash!
+    { fullCode: 'MAT120.4', course: 'MAT120', baseCourse: 'MAT120', timeText: 'MW 11:20 AM - 12:50 PM' }, // MW (diff day cluster) -> no clash!
+    { fullCode: 'PHY107L.1', course: 'PHY107L', baseCourse: 'PHY107', timeText: 'ST 02:40 PM - 04:10 PM' } // Lab -> exempt!
+  ],
+  ['CSE215', 'CSE215L']
+);
+assert.strictEqual(finalsConflictRes.hasConflict, true);
+assert.strictEqual(finalsConflictRes.conflicts.length, 1);
+assert.strictEqual(finalsConflictRes.conflictingWith, 'EEE141.2');
+
 (async () => {
+  const defaultSettings = await RDSStorage.getSettings();
+  assert.strictEqual(defaultSettings.blockSameDayFinals, false, 'blockSameDayFinals must default to false');
   const mockFetchNew = async () => ({
     ok: true,
     json: async () => ({

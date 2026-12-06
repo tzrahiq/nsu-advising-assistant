@@ -1,0 +1,9 @@
+{
+  "name": "rds-advising-assistant",
+  "version": "1.0.0",
+  "description": "Automated course monitoring, priority seat grabbing, time-conflict and finals-day detection for NSU RDS portal.",
+  "private": true,
+  "scripts": {
+    "test": "node test_parser.js"
+  }
+}

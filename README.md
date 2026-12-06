@@ -20,19 +20,18 @@ A high-performance Manifest V3 browser extension for North South University (NSU
 
 ## 📦 How to Install & Update (Chrome, Brave, Edge, Opera)
 
-1. Download **`nsu-advising-assistant.zip`** from the [Latest Release](https://github.com/tzrahiq/nsu-advising-assistant/releases/latest) and extract it to a permanent folder (or `git clone https://github.com/tzrahiq/nsu-advising-assistant.git`).
-2. Open your Chromium browser and visit:
-   - Chrome: `chrome://extensions`
-   - Brave: `brave://extensions`
-   - Edge: `edge://extensions`
-3. Toggle **Developer mode** in the top-right corner.
-4. Click **Load unpacked** and select your extracted folder.
-5. The **RDS Advising Assistant** icon ⚡ will appear in your browser toolbar! Pin it for fast access.
+### 1-Click Setup (Windows — Recommended)
+1. Download **`Setup_Advising_Assistant.bat`** (from the [`for_friends/`](./for_friends) folder or [Latest Release](https://github.com/tzrahiq/nsu-advising-assistant/releases/latest)) and double-click it.
+2. It automatically downloads the extension to **`Desktop\NSU_Advising_Assistant`** and places **`Update_Advising_Assistant.bat`** + **`AutoSync_Advising_Assistant.bat`** both inside that folder and on your Desktop.
+3. In Chrome/Edge/Brave (`chrome://extensions`), turn ON **Developer mode**, click **Load unpacked**, and select **`Desktop\NSU_Advising_Assistant`**.
 
-### 🔄 Receiving Updates
-The extension checks for new versions automatically every 6 hours (or via **Check Update** in the popup) and notifies you when an update is ready. To update while keeping all saved credentials & courses:
-- **Windows**: Double-click **`update.bat`** inside the folder, then click **↻ Reload** in `chrome://extensions`.
-- **macOS / Linux**: Run **`./update.sh`**, then click **↻ Reload** in `chrome://extensions`.
+### Manual ZIP / Git Install (Windows, macOS, Linux)
+1. Download **`nsu-advising-assistant.zip`** from the [Latest Release](https://github.com/tzrahiq/nsu-advising-assistant/releases/latest) and extract it to a permanent folder (or `git clone https://github.com/tzrahiq/nsu-advising-assistant.git`).
+2. Load that folder as an unpacked extension in `chrome://extensions`.
+
+### 🔄 Receiving Updates Automatically
+- **Real-Time Auto-Sync (Windows)**: Run **`AutoSync_Advising_Assistant.bat`** (inside `NSU_Advising_Assistant` or on Desktop) and leave it minimized — it syncs new pushes every 30 seconds!
+- **1-Click Manual Update**: Double-click **`Update_Advising_Assistant.bat`** (Windows) or run **`./update.sh`** (macOS/Linux), then click **🔄 Reload** on the extension banner or in `chrome://extensions`.
 - See [`SHARE_GUIDE.md`](./SHARE_GUIDE.md) for full details.
 
 ---

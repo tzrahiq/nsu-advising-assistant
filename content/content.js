@@ -26,6 +26,7 @@
   let lockReleaseFn = null;
   let activeGrabTracker = null;
   const lastUnparseableLog = {};
+  const lastFinalsBlockLog = {};
 
   const SESSION_REDIRECT_KEY = 'rds_assistant_redirected_advising';
   const SLOW_RESPONSE_MS = 4000;
@@ -480,11 +481,30 @@
     if (!banner) return;
     if (info && info.updateAvailable && info.latestVersion) {
       banner.style.display = 'flex';
-      banner.innerHTML = `<span>⬆️ Update <strong>v${escapeHTML(info.latestVersion)}</strong> available</span><span style="text-decoration:underline;">Download ZIP</span>`;
-      banner.onclick = () => {
-        const targetUrl = info.downloadUrl || 'https://github.com/tzrahiq/nsu-advising-assistant/releases/latest';
-        window.open(targetUrl, '_blank', 'noopener');
-      };
+      banner.innerHTML = `
+        <span>⬆️ Update <strong>v${escapeHTML(info.latestVersion)}</strong> available</span>
+        <span style="display:flex;gap:8px;align-items:center;">
+          <a href="#" id="rds-hud-download-update" style="color:inherit;text-decoration:underline;">Get ZIP</a>
+          <a href="#" id="rds-hud-reload-ext" style="color:#38bdf8;text-decoration:underline;">🔄 Reload</a>
+        </span>
+      `;
+      const dlLink = document.getElementById('rds-hud-download-update');
+      const reloadLink = document.getElementById('rds-hud-reload-ext');
+      if (dlLink) {
+        dlLink.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const targetUrl = info.downloadUrl || 'https://github.com/tzrahiq/nsu-advising-assistant/releases/latest';
+          window.open(targetUrl, '_blank', 'noopener');
+        };
+      }
+      if (reloadLink) {
+        reloadLink.onclick = async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          await chrome.runtime.sendMessage({ action: 'RELOAD_EXTENSION' });
+        };
+      }
     } else {
       banner.style.display = 'none';
     }
@@ -886,6 +906,17 @@
   }
 
   /**
+   * Checks if candidateSection (or paired co-requisite) shares a final-exam day with already advised courses.
+   * Labs are exempt inside RDSFinals.haveSameDayFinals and never trigger a warning or block.
+   */
+  function checkFinalsConflicts(candidateSection, candidateTimeText, advised, ignoreCourses = []) {
+    if (typeof RDSFinals === 'undefined' || !advised || !Array.isArray(advised.items)) {
+      return { hasConflict: false, conflictingWith: null, conflicts: [] };
+    }
+    return RDSFinals.findFinalsConflicts(candidateSection, candidateTimeText, advised.items, ignoreCourses);
+  }
+
+  /**
    * Fast inspection of a specific section row (supports live document and background server sync document).
    */
   function getSectionRowData(sectionCode, docContext = document) {
@@ -1252,6 +1283,35 @@
               addLogEntry('CLASH', `${section} clashes with its own paired lab ${pairedSection}`);
               continue;
             }
+          }
+
+          // Final Exam Day Check (labs are exempt inside RDSFinals.haveSameDayFinals)
+          const finalsEntries = [{ code: section, data }];
+          if (pairedSection && pairedData) {
+            finalsEntries.push({ code: pairedSection, data: pairedData });
+          }
+          let finalsBlocked = false;
+          for (const fEntry of finalsEntries) {
+            const finalsCheck = checkFinalsConflicts(fEntry.code, fEntry.data.timeText, advised, ignoreCourses);
+            if (finalsCheck.hasConflict) {
+              for (const clash of finalsCheck.conflicts) {
+                const msg = `${fEntry.code} and ${clash.conflictingWith} share a final-exam day`;
+                if (settings.blockSameDayFinals) {
+                  const blockKey = `${fEntry.code}__${clash.conflictingWith}`;
+                  if (lastFinalsBlockLog[blockKey] !== msg) {
+                    lastFinalsBlockLog[blockKey] = msg;
+                    addLogEntry('FINALS', `${msg} (blocked by settings)`);
+                    if (settings.soundEnabled) RDSAudio.playFail(settings.soundVolume);
+                  }
+                  finalsBlocked = true;
+                } else {
+                  addLogEntry('FINALS', msg);
+                }
+              }
+            }
+          }
+          if (finalsBlocked) {
+            continue;
           }
 
           if (!isMonitoring) break;

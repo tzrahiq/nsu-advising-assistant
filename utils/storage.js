@@ -23,6 +23,7 @@
     autoSubmitCaptcha: true,  // Auto-submit login on Turnstile verification or 4 digits
     sessionHeartbeat: true,   // Silent 5-minute ping to keep session alive
     autoPairLabs: true,       // Automatically pair theory with lab (e.g. CSE215 + CSE215L)
+    blockSameDayFinals: false,// Block grabbing courses that share a final-exam day (default: warn only)
     backgroundKeepAlive: true // Audio keep-alive to prevent background tab throttling
   };
 

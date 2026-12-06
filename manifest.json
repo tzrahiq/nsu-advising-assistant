@@ -52,6 +52,7 @@
       ],
       "js": [
         "utils/parser.js",
+        "utils/finals.js",
         "utils/storage.js",
         "content/audio-synth.js",
         "content/content.js"

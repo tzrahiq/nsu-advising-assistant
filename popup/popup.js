@@ -24,6 +24,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const updateTitle = document.getElementById('update-title');
   const updateNotes = document.getElementById('update-notes');
   const btnDownloadUpdate = document.getElementById('btn-download-update');
+  const btnReloadExtension = document.getElementById('btn-reload-extension');
   const linkCheckUpdate = document.getElementById('link-check-update');
   const versionLabel = document.getElementById('popup-version-label');
 
@@ -191,6 +192,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       } else {
         chrome.tabs.create({ url: 'https://github.com/tzrahiq/nsu-advising-assistant/releases/latest' });
       }
+    });
+  }
+
+  if (btnReloadExtension) {
+    btnReloadExtension.addEventListener('click', async () => {
+      await chrome.runtime.sendMessage({ action: 'RELOAD_EXTENSION' });
     });
   }
 

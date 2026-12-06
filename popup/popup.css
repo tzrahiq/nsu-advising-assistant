@@ -378,7 +378,7 @@ body {
 
 .log-act.SAVED { color: #34d399; }
 .log-act.UPGRADE { color: #38bdf8; }
-.log-act.ALERT, .log-act.CLASH { color: #fbbf24; }
+.log-act.ALERT, .log-act.CLASH, .log-act.FINALS { color: #fbbf24; }
 .log-act.ERROR { color: #f87171; }
 
 .log-placeholder {
