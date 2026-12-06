@@ -1,0 +1,455 @@
+/* RDS Advising Assistant - In-Page HUD Styles */
+
+#rds-hud-container {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  width: 380px;
+  max-width: 95vw;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  z-index: 9999999;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  box-sizing: border-box;
+  overflow: hidden;
+  transition: width 0.25s ease, height 0.25s ease, box-shadow 0.2s ease;
+}
+
+#rds-hud-container * {
+  box-sizing: border-box;
+}
+
+#rds-hud-container.minimized {
+  width: 260px;
+  border-radius: 12px;
+}
+
+#rds-hud-container.minimized .rds-hud-body {
+  display: none;
+}
+
+/* Header */
+.rds-hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: rgba(30, 41, 59, 0.7);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: grab;
+  user-select: none;
+}
+
+.rds-hud-header:active {
+  cursor: grabbing;
+}
+
+.rds-hud-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 13.5px;
+  color: #38bdf8;
+  letter-spacing: -0.01em;
+}
+
+.rds-hud-title-icon {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rds-hud-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rds-hud-btn-icon {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1;
+  transition: all 0.15s ease;
+}
+
+.rds-hud-btn-icon:hover {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Body */
+.rds-hud-body {
+  padding: 14px;
+  max-height: 82vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+/* Status Banner */
+.rds-hud-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(2, 6, 23, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 12px;
+}
+
+.rds-hud-status-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rds-hud-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #94a3b8;
+  box-shadow: 0 0 6px rgba(148, 163, 184, 0.4);
+}
+
+.rds-hud-dot.running {
+  background: #10b981;
+  box-shadow: 0 0 10px #10b981;
+  animation: rds-pulse 1.2s infinite;
+}
+
+.rds-hud-dot.grabbing {
+  background: #f59e0b;
+  box-shadow: 0 0 10px #f59e0b;
+  animation: rds-pulse 0.6s infinite;
+}
+
+.rds-hud-dot.paused {
+  background: #f43f5e;
+}
+
+@keyframes rds-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.9); }
+}
+
+.rds-hud-status-text {
+  font-weight: 600;
+  color: #f1f5f9;
+}
+
+.rds-hud-badge-slot {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  font-weight: 600;
+}
+
+/* Action Buttons */
+.rds-hud-main-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.rds-hud-btn {
+  flex: 1;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: none;
+  font-weight: 600;
+  font-size: 12.5px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.rds-hud-btn-start {
+  background: linear-gradient(135deg, #059669, #10b981);
+  color: white;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+}
+
+.rds-hud-btn-start:hover {
+  background: linear-gradient(135deg, #047857, #059669);
+  transform: translateY(-1px);
+}
+
+.rds-hud-btn-stop {
+  background: linear-gradient(135deg, #e11d48, #f43f5e);
+  color: white;
+  box-shadow: 0 4px 12px rgba(244, 63, 94, 0.3);
+}
+
+.rds-hud-btn-stop:hover {
+  background: linear-gradient(135deg, #be123c, #e11d48);
+  transform: translateY(-1px);
+}
+
+.rds-hud-btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 8px 10px;
+  font-size: 11.5px;
+}
+
+.rds-hud-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* Target Inputs */
+.rds-hud-field-group {
+  margin-bottom: 12px;
+}
+
+.rds-hud-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 5px;
+}
+
+.rds-hud-textarea {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  color: #f8fafc;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
+  resize: vertical;
+  min-height: 56px;
+  outline: none;
+  transition: border-color 0.2s ease;
+}
+
+.rds-hud-textarea:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+}
+
+/* Target Chips & List */
+.rds-hud-target-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.rds-hud-target-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+}
+
+.rds-hud-target-name {
+  font-weight: 600;
+  color: #f1f5f9;
+}
+
+.rds-hud-seat-pill {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 10.5px;
+}
+
+.rds-hud-seat-pill.open {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.rds-hud-seat-pill.full {
+  background: rgba(244, 63, 94, 0.15);
+  color: #fb7185;
+  border: 1px solid rgba(244, 63, 94, 0.3);
+}
+
+.rds-hud-seat-pill.saved {
+  background: rgba(56, 189, 248, 0.2);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.rds-hud-seat-pill.notfound {
+  background: rgba(148, 163, 184, 0.15);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+/* Warning / Action Banners */
+.rds-hud-notice {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.rds-hud-notice.visible {
+  display: flex;
+}
+
+.rds-hud-notice.danger {
+  background: rgba(244, 63, 94, 0.22);
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  color: #fecdd3;
+}
+
+.rds-hud-notice.warning {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  cursor: pointer;
+}
+
+.rds-hud-notice.warning:hover {
+  background: rgba(245, 158, 11, 0.28);
+}
+
+/* Quick Settings Bar */
+.rds-hud-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(2, 6, 23, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 7px 10px;
+  margin-bottom: 12px;
+}
+
+.rds-hud-toggles {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rds-hud-toggle-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.rds-hud-toggle-btn.active {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.rds-hud-slider-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.rds-hud-slider {
+  width: 65px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
+/* Activity Logs */
+.rds-hud-log-box {
+  background: rgba(2, 6, 23, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 8px;
+  max-height: 110px;
+  overflow-y: auto;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.rds-hud-log-entry {
+  padding: 2px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  display: flex;
+  gap: 6px;
+  line-height: 1.3;
+}
+
+.rds-hud-log-time {
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.rds-hud-log-action {
+  font-weight: 700;
+}
+
+.rds-hud-log-action.SAVED {
+  color: #34d399;
+}
+
+.rds-hud-log-action.UPGRADE {
+  color: #38bdf8;
+}
+
+.rds-hud-log-action.ALERT, .rds-hud-log-action.CLASH {
+  color: #fbbf24;
+}
+
+.rds-hud-log-action.ERROR {
+  color: #f87171;
+}
+
+/* Portal Highlight Helper */
+.rds-assistant-highlight-open {
+  background-color: rgba(16, 185, 129, 0.25) !important;
+  outline: 2px solid #10b981 !important;
+}
+
+.rds-assistant-highlight-target {
+  background-color: rgba(56, 189, 248, 0.15) !important;
+}
+

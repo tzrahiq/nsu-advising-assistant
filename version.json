@@ -1,0 +1,7 @@
+{
+  "version": "1.0.0",
+  "releasedAt": "2026-12-06T14:52:00+06:00",
+  "notes": "Initial public release: advising.northsouth.edu & rds3.northsouth.edu support, verified seat saving, lab pairing, multi-tab lock, backoff, keep-alive, and auto-update notifications.",
+  "downloadUrl": "https://github.com/tzrahiq/nsu-advising-assistant/releases/latest/download/nsu-advising-assistant.zip",
+  "releasePageUrl": "https://github.com/tzrahiq/nsu-advising-assistant/releases/latest"
+}

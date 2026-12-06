@@ -1,0 +1,77 @@
+{
+  "manifest_version": 3,
+  "name": "RDS Advising Assistant",
+  "version": "1.0.0",
+  "description": "Automated course monitoring, priority seat grabbing, and time-conflict detection for NSU RDS portal.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "permissions": [
+    "storage",
+    "notifications",
+    "alarms",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://rds3.northsouth.edu/*",
+    "https://advising.northsouth.edu/*",
+    "https://raw.githubusercontent.com/*"
+  ],
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "RDS Advising Assistant",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "background/service-worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://rds3.northsouth.edu/*",
+        "https://advising.northsouth.edu/*"
+      ],
+      "js": ["content/page-bridge.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://rds3.northsouth.edu/*",
+        "https://advising.northsouth.edu/*"
+      ],
+      "js": [
+        "utils/parser.js",
+        "utils/storage.js",
+        "content/audio-synth.js",
+        "content/content.js"
+      ],
+      "css": ["content/content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "content/page-bridge.js",
+        "icons/icon-16.png",
+        "icons/icon-48.png",
+        "icons/icon-128.png"
+      ],
+      "matches": [
+        "https://rds3.northsouth.edu/*",
+        "https://advising.northsouth.edu/*"
+      ]
+    }
+  ]
+}

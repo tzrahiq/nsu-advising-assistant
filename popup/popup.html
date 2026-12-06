@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RDS Advising Assistant</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <!-- Header -->
+    <header class="popup-header">
+      <div class="header-left">
+        <img src="../icons/icon-48.png" alt="Logo" class="logo">
+        <div class="title-wrap">
+          <h1 class="title">RDS Assistant</h1>
+          <span class="sub">Auto-Seat Grabber</span>
+        </div>
+      </div>
+      <div class="header-right">
+        <button type="button" id="btn-open-options" class="icon-btn" title="Open Profiles & Settings">⚙️</button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="popup-main">
+      <!-- Update Available Banner -->
+      <div id="update-banner" class="update-banner" style="display: none;">
+        <div class="update-banner-text">
+          <strong id="update-title">⬆️ Update Available</strong>
+          <span id="update-notes" class="update-notes"></span>
+        </div>
+        <button type="button" id="btn-download-update" class="update-btn">Download ZIP</button>
+      </div>
+
+      <!-- Active Profile Dropdown -->
+      <div class="form-row">
+        <div class="label-row">
+          <label for="select-profile" class="form-label">Student Profile</label>
+          <button type="button" id="btn-toggle-cred-edit" class="link-btn">🔑 Credentials</button>
+        </div>
+        <select id="select-profile" class="form-select"></select>
+      </div>
+
+      <!-- Quick Credentials Editor -->
+      <div id="credentials-box" class="credentials-box">
+        <div class="cred-grid">
+          <div>
+            <label for="input-student-id" class="sub-label">Student ID</label>
+            <input type="text" id="input-student-id" class="form-input" placeholder="e.g. 2110000">
+          </div>
+          <div>
+            <label for="input-password" class="sub-label">Password</label>
+            <div class="pass-wrapper">
+              <input type="password" id="input-password" class="form-input" placeholder="RDS Password">
+              <button type="button" id="btn-toggle-pass" class="pass-peek" title="Show/Hide">👁️</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Target Sections Input -->
+      <div class="form-row">
+        <div class="label-row">
+          <label for="input-sections" class="form-label">Target Sections</label>
+          <span class="helper-hint">Use <code>&gt;</code> for priority</span>
+        </div>
+        <textarea id="input-sections" class="form-textarea" placeholder="e.g. CSE499A.13, CSE332.2 > CSE332.23, EEE154"></textarea>
+      </div>
+
+      <!-- Status Indicator -->
+      <div class="status-card" id="status-card">
+        <div class="status-left">
+          <span class="status-dot" id="status-dot"></span>
+          <div class="status-info">
+            <span class="status-state" id="status-text">Checking Portal...</span>
+            <span class="status-detail" id="status-detail">Scanning active tab...</span>
+          </div>
+        </div>
+        <span class="badge" id="portal-badge">Offline</span>
+      </div>
+
+      <!-- Actions -->
+      <div class="actions-group">
+        <button type="button" id="btn-toggle-monitor" class="btn btn-primary">
+          ▶ Start Monitoring
+        </button>
+        <button type="button" id="btn-open-portal" class="btn btn-secondary">
+          🌐 Open Advising Tab
+        </button>
+      </div>
+
+      <!-- Recent Logs Feed -->
+      <div class="log-section">
+        <div class="log-header">
+          <span>Recent Activity</span>
+          <span id="log-count" class="log-count">0 events</span>
+        </div>
+        <div class="log-box" id="popup-log-box">
+          <div class="log-placeholder">No activity recorded yet.</div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="popup-footer">
+      <span id="popup-version-label">NSU RDS Helper • v1.0.0</span>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <a href="#" id="link-check-update">Check Update</a>
+        <a href="#" id="link-docs">Guide</a>
+      </div>
+    </footer>
+  </div>
+
+  <script src="../utils/parser.js"></script>
+  <script src="../utils/storage.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
+

@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RDS Advising Assistant - Settings & Profiles</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="options-layout">
+    <!-- Sidebar -->
+    <aside class="options-sidebar">
+      <div class="sidebar-brand">
+        <img src="../icons/icon-48.png" alt="Logo" class="sidebar-logo">
+        <div>
+          <h2>RDS Assistant</h2>
+          <span>Configuration Hub</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="#profiles" class="nav-item active" data-tab="profiles">
+          <span class="nav-icon">👥</span> Student Profiles
+        </a>
+        <a href="#automation" class="nav-item" data-tab="automation">
+          <span class="nav-icon">⚡</span> Automation & Timing
+        </a>
+        <a href="#sound" class="nav-item" data-tab="sound">
+          <span class="nav-icon">🔊</span> Sound Alerts
+        </a>
+        <a href="#logs" class="nav-item" data-tab="logs">
+          <span class="nav-icon">📋</span> Logs & Backup
+        </a>
+        <a href="#guide" class="nav-item" data-tab="guide">
+          <span class="nav-icon">📖</span> Syntax & Guide
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span>NSU RDS Portal Helper</span>
+        <button type="button" id="btn-launch-rds" class="btn btn-outline-primary">
+          🌐 Launch RDS Portal
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Panels -->
+    <main class="options-content">
+      <!-- Top Bar -->
+      <header class="content-header">
+        <h1 id="panel-title">Student Profiles</h1>
+        <button type="button" id="btn-save-all" class="btn btn-primary">
+          💾 Save Changes
+        </button>
+      </header>
+
+      <!-- Panel 1: Profiles -->
+      <section id="panel-profiles" class="tab-panel active">
+        <div class="panel-card">
+          <div class="card-header">
+            <div>
+              <h3>Manage Student Accounts</h3>
+              <p>Configure multiple student IDs and target course sets for quick switching.</p>
+            </div>
+            <button type="button" id="btn-add-profile" class="btn btn-secondary">
+              + New Profile
+            </button>
+          </div>
+
+          <div id="profiles-container" class="profiles-list"></div>
+        </div>
+      </section>
+
+      <!-- Panel 2: Automation & Timing -->
+      <section id="panel-automation" class="tab-panel">
+        <div class="panel-card">
+          <h3>Monitoring & Timing Engine</h3>
+          <p>Fine-tune seat check speed, auto-saving, and slot waiting parameters.</p>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <label for="setting-interval" class="setting-label">Base Check Interval</label>
+              <span class="setting-desc">Seconds between each seat availability scan.</span>
+              <span class="setting-desc">Seconds between each seat availability scan (e.g. 2s or 5s).</span>
+            </div>
+            <div class="setting-control">
+              <input type="number" id="setting-interval" min="1" max="15" step="0.5" class="input-number">
+              <span class="unit">seconds</span>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <label for="setting-reload-mode" class="setting-label">Refresh Mode</label>
+              <span class="setting-desc">Choose how the assistant refreshes seat data: silent background fetch (no screen flicker) or full browser tab reload.</span>
+            </div>
+            <div class="setting-control">
+              <select id="setting-reload-mode" class="input-text" style="width: 180px; padding: 5px 8px; font-size: 12px;">
+                <option value="background">Silent Background Sync</option>
+                <option value="hard">Full Page Reload</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Randomized Timing Jitter (±0.5s)</span>
+              <span class="setting-desc">Adds slight variance to check intervals to mimic natural human behavior.</span>
+            </div>
+            <div class="setting-control">
+              <input type="checkbox" id="setting-jitter" class="toggle-switch">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Instant Auto-Save</span>
+              <span class="setting-desc">Executes <code>saveadvising(0)</code> the instant a seat is added to your slip.</span>
+            </div>
+            <div class="setting-control">
+              <input type="checkbox" id="setting-autosave" class="toggle-switch">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Priority Auto-Upgrade</span>
+              <span class="setting-desc">Automatically upgrades to higher priority sections when they become available later.</span>
+            </div>
+            <div class="setting-control">
+              <input type="checkbox" id="setting-autoupgrade" class="toggle-switch">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Auto-Refresh When Slot is Closed</span>
+              <span class="setting-desc">Countdown and reload page automatically if your advising window isn't open yet.</span>
+            </div>
+            <div class="setting-control">
+              <input type="checkbox" id="setting-autorefresh-closed" class="toggle-switch">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <label for="setting-closed-delay" class="setting-label">Closed Slot Retry Delay</label>
+              <span class="setting-desc">Seconds between reload attempts when waiting for advising window to open.</span>
+            </div>
+            <div class="setting-control">
+              <input type="number" id="setting-closed-delay" min="10" max="120" step="5" class="input-number">
+              <span class="unit">seconds</span>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Auto-Pair Theory & Lab Courses</span>
+              <span class="setting-desc">Automatically pairs courses with labs (e.g. <code>CSE215</code> + <code>CSE215L</code>) so both are grabbed and saved together.</span>
+            </div>
+            <div class="setting-control">
+              <input type="checkbox" id="setting-autopair-labs" class="toggle-switch">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Auto-Start on Advising Page</span>
+              <span class="setting-desc">Starts scanning for courses automatically the instant <code>/students/advising</code> opens.</span>
+            </div>
+            <div class="setting-control">
+              <input type="checkbox" id="setting-autostart" class="toggle-switch">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Auto-Redirect After Login</span>
+              <span class="setting-desc">Redirects directly from the dashboard/login page straight to the advising portal.</span>
+            </div>
+            <div class="setting-control">
+              <input type="checkbox" id="setting-autoredirect" class="toggle-switch">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Auto-Submit on CAPTCHA</span>
+              <span class="setting-desc">Automatically submits login the moment you type the 4–5 CAPTCHA digits.</span>
+            </div>
+            <div class="setting-control">
+              <input type="checkbox" id="setting-autosubmit-captcha" class="toggle-switch">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Session Heartbeat (Anti-Logout)</span>
+              <span class="setting-desc">Silently pings the portal every 5 minutes in the background so your session never expires.</span>
+            </div>
+            <div class="setting-control">
+              <input type="checkbox" id="setting-session-heartbeat" class="toggle-switch">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Background Anti-Throttling</span>
+              <span class="setting-desc">Maintains high-speed 2.0s checking even when Chrome is minimized or in the background.</span>
+            </div>
+            <div class="setting-control">
+              <input type="checkbox" id="setting-keepalive" class="toggle-switch">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Auto-Fill Login Credentials</span>
+              <span class="setting-desc">Pre-populates Student ID and Password on the RDS login screen.</span>
+            </div>
+            <div class="setting-control">
+              <input type="checkbox" id="setting-autofill" class="toggle-switch">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 3: Sound Alerts -->
+      <section id="panel-sound" class="tab-panel">
+        <div class="panel-card">
+          <h3>Web Audio Chimes & Synthesis</h3>
+          <p>Test and calibrate real-time audio alerts (synthesized natively with Web Audio API).</p>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <span class="setting-label">Enable Audio Alerts</span>
+              <span class="setting-desc">Play distinct acoustic chimes on seat discovery, success, and conflicts.</span>
+            </div>
+            <div class="setting-control">
+              <input type="checkbox" id="setting-sound-enabled" class="toggle-switch">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <label for="setting-sound-volume" class="setting-label">Sound Volume</label>
+              <span class="setting-desc">Master audio gain level (0% to 100%).</span>
+            </div>
+            <div class="setting-control" style="gap: 12px;">
+              <input type="range" id="setting-sound-volume" min="0" max="1" step="0.05" class="slider">
+              <span id="volume-label" class="unit" style="min-width: 40px;">75%</span>
+            </div>
+          </div>
+
+          <div class="sound-test-grid">
+            <div class="sound-card">
+              <div class="sound-meta">
+                <span class="sound-name">Glass Chime</span>
+                <span class="sound-trigger">Triggered on: Seat Available / Alert</span>
+              </div>
+              <button type="button" id="btn-test-alert" class="btn btn-outline-cyan">
+                🔔 Test Glass
+              </button>
+            </div>
+
+            <div class="sound-card">
+              <div class="sound-meta">
+                <span class="sound-name">Success Ping</span>
+                <span class="sound-trigger">Triggered on: Course Added & Saved</span>
+              </div>
+              <button type="button" id="btn-test-success" class="btn btn-outline-green">
+                ✨ Test Ping
+              </button>
+            </div>
+
+            <div class="sound-card">
+              <div class="sound-meta">
+                <span class="sound-name">Submarine Fail</span>
+                <span class="sound-trigger">Triggered on: Time Conflict / Error</span>
+              </div>
+              <button type="button" id="btn-test-fail" class="btn btn-outline-rose">
+                🚨 Test Submarine
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 4: Logs & Backup -->
+      <section id="panel-logs" class="tab-panel">
+        <div class="panel-card">
+          <div class="card-header">
+            <div>
+              <h3>Activity Logs & Data Export</h3>
+              <p>Review advising session logs or export configurations.</p>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <button type="button" id="btn-export-csv" class="btn btn-secondary">
+                📥 Export CSV
+              </button>
+              <button type="button" id="btn-clear-all-logs" class="btn btn-danger">
+                🗑 Clear Logs
+              </button>
+            </div>
+          </div>
+
+          <div class="logs-table-container">
+            <table class="logs-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Action</th>
+                  <th>Target / Details</th>
+                </tr>
+              </thead>
+              <tbody id="options-logs-body"></tbody>
+            </table>
+          </div>
+
+          <div class="backup-bar">
+            <div>
+              <h4>Backup & Restore</h4>
+              <p>Export all student profiles and custom settings as a JSON bundle.</p>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <button type="button" id="btn-export-json" class="btn btn-secondary">
+                Export JSON Backup
+              </button>
+              <button type="button" id="btn-import-json" class="btn btn-secondary">
+                Import JSON Backup
+              </button>
+              <input type="file" id="file-import-json" accept=".json" style="display: none;">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Panel 5: Syntax & Strategy Guide -->
+      <section id="panel-guide" class="tab-panel">
+        <div class="panel-card">
+          <h3>Section Syntax & Advising Guide</h3>
+          <p>How to format your targets for optimal course registration.</p>
+
+          <div class="guide-grid">
+            <div class="guide-item">
+              <span class="guide-badge">Exact Section</span>
+              <code>CSE499A.13</code>
+              <p>Monitors strictly Section 13 of CSE499A. Ignores all other sections.</p>
+            </div>
+
+            <div class="guide-item">
+              <span class="guide-badge">Course-Wide Target</span>
+              <code>EEE154</code>
+              <p>Monitors every single available section of EEE154. Grabs the very first section that has an open seat.</p>
+            </div>
+
+            <div class="guide-item">
+              <span class="guide-badge">Course with Exclusions</span>
+              <code>CSE323 except 2,5</code>
+              <p>Monitors all sections of CSE323 except section 2 and section 5 (e.g. if they clash with work).</p>
+            </div>
+
+            <div class="guide-item">
+              <span class="guide-badge">Priority Upgrade Chain</span>
+              <code>CSE332.2 &gt; CSE332.23 &gt; CSE332.12</code>
+              <p>Tries Section 2 first. If Section 23 opens, grabs 23 as backup. If Section 2 opens later, automatically replaces 23 with Section 2!</p>
+            </div>
+          </div>
+
+          <h4 style="margin: 20px 0 8px 0; color: #38bdf8;">Advising Day Tips</h4>
+          <ul class="tips-list">
+            <li><strong>Login 5 minutes early:</strong> Ensure your session is authenticated and captcha is solved before your window begins.</li>
+            <li><strong>Keep the advising tab open:</strong> The in-page HUD will show a countdown and automatically detect the exact second advising opens.</li>
+            <li><strong>Keep Auto-Save ON:</strong> RDS seats can vanish in milliseconds. The extension immediately calls <code>saveadvising(0)</code> upon seat discovery.</li>
+            <li><strong>Sound Alerts:</strong> Keep sound enabled so you can hear the Glass chime and Ping confirmation even if you glance away.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../utils/parser.js"></script>
+  <script src="../utils/storage.js"></script>
+  <script src="../content/audio-synth.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
+
