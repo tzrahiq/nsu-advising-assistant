@@ -238,17 +238,27 @@
   }
 
   function getSectionRowData(sectionCode, docContext = document) {
-    const cleanCode = RDSParser.cleanCode(sectionCode).replace('.', '');
+    const targetSection = RDSParser.normalizeSection(sectionCode);
+    const cleanCode = targetSection.replace('.', '');
     const rowId = `clist${cleanCode}`;
     const targetDoc = docContext || document;
     let row = targetDoc.getElementById(rowId);
+
+    if (row) {
+      const idFirstTd = row.querySelector('td');
+      const idTdText = (idFirstTd ? idFirstTd.textContent : row.textContent || '').trim();
+      if (/[A-Za-z]{2,5}\s*\d{3}[A-Za-z0-9]*\s*\.\s*\d+/.test(idTdText) &&
+          !RDSDecision.rowCellMatchesSection(idTdText, targetSection)) {
+        row = null;
+      }
+    }
 
     if (!row) {
       const rows = targetDoc.querySelectorAll('#courseList tr');
       for (const r of rows) {
         const firstTd = r.querySelector('td');
-        const tdText = firstTd ? firstTd.textContent : r.textContent;
-        if (tdText && RDSParser.cleanCode(tdText).includes(RDSParser.cleanCode(sectionCode))) {
+        const tdText = (firstTd ? firstTd.textContent : r.textContent || '').trim();
+        if (tdText && RDSDecision.rowCellMatchesSection(tdText, targetSection)) {
           row = r;
           break;
         }

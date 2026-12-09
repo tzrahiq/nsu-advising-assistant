@@ -143,6 +143,17 @@
     return { sections, rowsBySection: rowMap };
   }
 
+  function rowCellMatchesSection(cellText, targetSection) {
+    if (!cellText || !targetSection) return false;
+    const normTarget = Parser.normalizeSection(targetSection);
+    if (!normTarget) return false;
+    const matches = String(cellText).match(/\b([A-Za-z]{2,5}\s*\d{3}[A-Za-z0-9]*\s*\.\s*\d+)\b/g);
+    if (!matches || matches.length === 0) {
+      return Parser.normalizeSection(cellText) === normTarget;
+    }
+    return matches.some((m) => Parser.normalizeSection(m) === normTarget);
+  }
+
   function parseAdvisedSlipFromHtml(htmlText) {
     const rows = parseTableHtmlToRows(htmlText, 'advSlip');
     const result = {
@@ -465,6 +476,7 @@
   }
 
   const RDSDecision = {
+    rowCellMatchesSection,
     parseTableHtmlToRows,
     getAvailableSections,
     getAvailableSectionsFromHtml,

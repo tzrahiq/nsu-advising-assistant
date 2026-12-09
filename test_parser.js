@@ -726,6 +726,55 @@ assert.strictEqual(finalsConflictRes.conflictingWith, 'EEE141.2');
   logSandbox.RDSApp.log.warn('visible warn');
   assert.strictEqual(capturedLogs.length, 2, 'RDSApp.log must forward logs when debug is true');
 
+  // 30. Regression: Prefix Section Collision (PHY108L.1 must NEVER match PHY108L.13)
+  assert.strictEqual(RDSDecision.rowCellMatchesSection('PHY108L.13', 'PHY108L.1'), false);
+  assert.strictEqual(RDSDecision.rowCellMatchesSection('PHY108L.10', 'PHY108L.1'), false);
+  assert.strictEqual(RDSDecision.rowCellMatchesSection(' PHY 108L . 1 ', 'PHY108L.1'), true);
+
+  const collisionHtml = `
+    <table id="courseList">
+      <tr id="clistPHY108L13">
+        <td onclick="addNewCourses('PHY108L','13')">PHY108L.13</td>
+        <td>20(25)</td>
+        <td>MW 08:00 AM - 09:30 AM</td>
+      </tr>
+    </table>
+  `;
+  const parsedCollision = RDSDecision.getAvailableSectionsFromHtml(collisionHtml);
+  const phyChain = RDSParser.expandAllGroups(
+    RDSParser.parseSectionGroups('PHY108L.1>PHY108L.3>PHY108L.5>PHY108L.10'),
+    parsedCollision.sections
+  )[0];
+  const phyDecision = RDSDecision.evaluateGroupDecision({
+    group: phyChain,
+    available: parsedCollision.sections,
+    advised: { sections: new Set(), items: [] },
+    rowsBySection: parsedCollision.rowsBySection,
+    settings: { autoGrab: true, autoSave: true, autoPairLabs: false }
+  });
+  assert.strictEqual(phyDecision.action, 'all_hidden_full', 'Must NOT match PHY108L.13 for PHY108L.1');
+
+  // Verify getSectionRowData DOM fallback rejects PHY108L.13 when looking up PHY108L.1
+  const fakeDoc = {
+    getElementById: () => null,
+    querySelectorAll: () => [{
+      querySelector: () => ({ textContent: 'PHY108L.13' }),
+      getElementsByTagName: () => [{ textContent: 'PHY108L.13', getAttribute: () => "addNewCourses('PHY108L','13')" }, { textContent: '20(25)' }],
+      textContent: 'PHY108L.13 20(25)'
+    }]
+  };
+  const collisionVm = {
+    console, URL, document: fakeDoc, RDSParser, RDSFinals, RDSDecision
+  };
+  collisionVm.window = collisionVm;
+  collisionVm.globalThis = collisionVm;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'content', 'page-utils.js'), 'utf8'), collisionVm);
+  assert.strictEqual(
+    collisionVm.RDSApp.pageUtils.getSectionRowData('PHY108L.1', fakeDoc),
+    null,
+    'getSectionRowData must return null instead of matching PHY108L.13'
+  );
+
   console.log('All RDSParser, Storage, Decision & Updater unit tests PASSED successfully!');
 })();
 
