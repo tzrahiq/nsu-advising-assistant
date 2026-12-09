@@ -81,11 +81,17 @@ while ($true) {
             Expand-Archive -LiteralPath $tempZip -DestinationPath $tempExtract -Force
             $srcDir = Join-Path $tempExtract 'nsu-advising-assistant-main'
             if (Test-Path -LiteralPath (Join-Path $srcDir 'manifest.json')) {
-                $items = @('manifest.json','README.md','SHARE_GUIDE.md','Update_Advising_Assistant.bat','AutoSync_Advising_Assistant.bat','update.sh','background','content','icons','options','popup','utils')
+                $items = @('manifest.json','README.md','SHARE_GUIDE.md','for_friends','update.sh','background','content','icons','options','popup','utils')
                 foreach ($item in $items) {
                     $p = Join-Path $srcDir $item
                     if (Test-Path -LiteralPath $p) {
                         Copy-Item -Path $p -Destination $targetDir -Recurse -Force
+                    }
+                }
+                foreach ($bat in @('Update_Advising_Assistant.bat','AutoSync_Advising_Assistant.bat')) {
+                    $bp = Join-Path $srcDir ('for_friends\' + $bat)
+                    if (Test-Path -LiteralPath $bp) {
+                        Copy-Item -Path $bp -Destination $targetDir -Force
                     }
                 }
                 Set-Content -LiteralPath $commitFile -Value $latestSha -Force

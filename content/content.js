@@ -2156,19 +2156,6 @@
     pill.textContent = 'FULL / Watching';
   }
 
-  function updateGroupCardNotFound(gIdx) {
-    updateGroupCardHiddenFull(gIdx);
-  }
-
-  function updateTargetCard(section, seatInfo, isSaved) {
-    const normSection = RDSParser.cleanCode(section);
-    parsedGroups.forEach((g, idx) => {
-      if (RDSParser.groupMatchesSection(g, normSection)) {
-        updateGroupCard(idx, normSection, seatInfo, isSaved);
-      }
-    });
-  }
-
   async function addLogEntry(action, details) {
     const entry = await RDSStorage.addLog(null, action, details);
     currentLogs.unshift(entry);

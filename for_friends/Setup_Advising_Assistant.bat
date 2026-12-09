@@ -60,7 +60,7 @@ if not exist "%EXTRACT_DIR%\nsu-advising-assistant-main\manifest.json" (
 )
 
 if not exist "%TARGET_DIR%" mkdir "%TARGET_DIR%"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$src = Join-Path $env:NSU_EXTRACT 'nsu-advising-assistant-main'; $items = @('manifest.json','README.md','SHARE_GUIDE.md','Update_Advising_Assistant.bat','AutoSync_Advising_Assistant.bat','update.sh','background','content','icons','options','popup','utils'); foreach ($item in $items) { $p = Join-Path $src $item; if (Test-Path -LiteralPath $p) { Copy-Item -Path $p -Destination $env:NSU_TARGET -Recurse -Force } }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$src = Join-Path $env:NSU_EXTRACT 'nsu-advising-assistant-main'; $items = @('manifest.json','README.md','SHARE_GUIDE.md','for_friends','update.sh','background','content','icons','options','popup','utils'); foreach ($item in $items) { $p = Join-Path $src $item; if (Test-Path -LiteralPath $p) { Copy-Item -Path $p -Destination $env:NSU_TARGET -Recurse -Force } }"
 if %ERRORLEVEL% neq 0 (
     echo.
     echo [ERROR] Failed to copy extension files to %TARGET_DIR%!
@@ -68,12 +68,14 @@ if %ERRORLEVEL% neq 0 (
     exit /b 1
 )
 
-:: Also place Update and AutoSync shortcuts directly on Desktop (and inside TARGET_DIR above)
-if exist "%EXTRACT_DIR%\nsu-advising-assistant-main\Update_Advising_Assistant.bat" (
-    copy /Y "%EXTRACT_DIR%\nsu-advising-assistant-main\Update_Advising_Assistant.bat" "%DESKTOP_DIR%\" >nul
+:: Place Update and AutoSync shortcuts inside TARGET_DIR and directly on Desktop
+if exist "%EXTRACT_DIR%\nsu-advising-assistant-main\for_friends\Update_Advising_Assistant.bat" (
+    copy /Y "%EXTRACT_DIR%\nsu-advising-assistant-main\for_friends\Update_Advising_Assistant.bat" "%TARGET_DIR%\" >nul
+    copy /Y "%EXTRACT_DIR%\nsu-advising-assistant-main\for_friends\Update_Advising_Assistant.bat" "%DESKTOP_DIR%\" >nul
 )
-if exist "%EXTRACT_DIR%\nsu-advising-assistant-main\AutoSync_Advising_Assistant.bat" (
-    copy /Y "%EXTRACT_DIR%\nsu-advising-assistant-main\AutoSync_Advising_Assistant.bat" "%DESKTOP_DIR%\" >nul
+if exist "%EXTRACT_DIR%\nsu-advising-assistant-main\for_friends\AutoSync_Advising_Assistant.bat" (
+    copy /Y "%EXTRACT_DIR%\nsu-advising-assistant-main\for_friends\AutoSync_Advising_Assistant.bat" "%TARGET_DIR%\" >nul
+    copy /Y "%EXTRACT_DIR%\nsu-advising-assistant-main\for_friends\AutoSync_Advising_Assistant.bat" "%DESKTOP_DIR%\" >nul
 )
 
 :: Save initial commit SHA so AutoSync stays aligned
