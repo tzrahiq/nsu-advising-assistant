@@ -1,9 +1,7 @@
 param(
-  [Parameter(Mandatory = $true)]
-  [string]$Version,
-
-  [Parameter(Mandatory = $true)]
-  [string]$Notes
+  [string]$Version = "",
+  [string]$Notes = "",
+  [switch]$NoBump
 )
 
 $ErrorActionPreference = "Stop"
@@ -11,6 +9,32 @@ $RootDir = Split-Path -Parent $PSScriptRoot
 Push-Location $RootDir
 
 try {
+  if ($NoBump) {
+    Write-Host "=== Quick Push (No Version Bump) ===" -ForegroundColor Cyan
+
+    node (Join-Path $RootDir "test_parser.js")
+    if ($LASTEXITCODE -ne 0) { throw "Unit tests failed. Aborting push." }
+
+    git add -A
+    $msg = if ($Notes) { $Notes } else { Read-Host "Enter commit message (leave blank for 'Feature updates and improvements')" }
+    if ([string]::IsNullOrWhiteSpace($msg)) { $msg = "Feature updates and improvements" }
+
+    git commit -m $msg
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host "[INFO] No new changes to commit. Pushing existing commits..." -ForegroundColor Yellow
+    }
+
+    git push origin main
+    if ($LASTEXITCODE -ne 0) { throw "Failed to push to origin main." }
+
+    Write-Host "`nPushed to main! Friends running AutoSync will receive the update automatically." -ForegroundColor Green
+    return
+  }
+
+  if ([string]::IsNullOrWhiteSpace($Version) -or [string]::IsNullOrWhiteSpace($Notes)) {
+    throw "Specify -Version and -Notes for a versioned release, or pass -NoBump for a quick push."
+  }
+
   Write-Host "=== Publishing Public Release v$Version ===" -ForegroundColor Cyan
   $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 

@@ -14,7 +14,10 @@ Send friends **`for_friends/Setup_Advising_Assistant.bat`** (or the [`for_friend
 
 ## For the Owner (`tzrahiq`): Publishing Updates
 
-- **Quick push to AutoSync friends anytime**: Double-click **`publish.bat`** (runs unit tests, commits, and pushes to `main`).
+- **Quick push to AutoSync friends without bumping version**:
+  ```powershell
+  powershell -File scripts\release.ps1 -NoBump -Notes "Describe what changed"
+  ```
 - **Full versioned GitHub Release + in-extension version banner (`UPD`)**:
   ```powershell
   powershell -File scripts\release.ps1 -Version "1.0.1" -Notes "Describe what changed"
