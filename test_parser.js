@@ -357,6 +357,43 @@ assert.strictEqual(finalsConflictRes.conflictingWith, 'EEE141.2');
 (async () => {
   const defaultSettings = await RDSStorage.getSettings();
   assert.strictEqual(defaultSettings.blockSameDayFinals, false, 'blockSameDayFinals must default to false');
+  assert.strictEqual(defaultSettings.autoGrab, true, 'autoGrab must default to true');
+
+  // 19. Test Vanishing Full Sections & Course-Wide Held Detection
+  const courseWideGroups = RDSParser.parseSectionGroups('EEE154, CSE332.2 > CSE332.23');
+  // Even when EEE154.2 vanished from #courseList because it is full, holding EEE154.2 in #advSlip must still match!
+  const heldCourseWide = RDSParser.getHeldSectionForGroup(courseWideGroups[0], new Set(['EEE154.2']));
+  assert.strictEqual(heldCourseWide.heldSection, 'EEE154.2');
+  assert.strictEqual(heldCourseWide.heldIndex, 0, 'Course-wide target must detect held section even when full & vanished from page');
+
+  // Holding CSE332.23 (index 1) even when CSE332.23 vanished from #courseList must keep heldIndex === 1 so .2 is chased & .23 isn't downgraded
+  const heldPriorityVanished = RDSParser.getHeldSectionForGroup(courseWideGroups[1], new Set(['CSE332.23']));
+  assert.strictEqual(heldPriorityVanished.heldSection, 'CSE332.23');
+  assert.strictEqual(heldPriorityVanished.heldIndex, 1);
+
+  const expandedCourseWide = RDSParser.expandAllGroups(courseWideGroups, ['EEE154.5']);
+  assert.strictEqual(expandedCourseWide[0].targetEntries[0].sections[0], 'EEE154.5');
+  assert.strictEqual(expandedCourseWide[1].notFoundOnPage, true, 'All CSE332 targets full & vanished');
+
+  // 20. Test Skipping Already-Taken & Saved Courses
+  assert.strictEqual(
+    RDSParser.normalizeSection('cse 215 . 3'),
+    'CSE215.3',
+    'normalizeSection must strip inner spaces and uppercase'
+  );
+  const singleGroup = RDSParser.parseSectionGroups('CSE215.3')[0];
+  const exactTaken = RDSParser.shouldSkipAlreadyTaken('CSE215.3', singleGroup, new Set(['CSE215.3']), true);
+  assert.strictEqual(exactTaken.skip, true, 'Exact section already in #advSlip must ALWAYS be skipped');
+  assert.strictEqual(exactTaken.reason, 'section_already_taken');
+
+  const courseTakenNoUpgrade = RDSParser.shouldSkipAlreadyTaken('CSE332.2', courseWideGroups[1], new Set(['CSE332.5']), false);
+  assert.strictEqual(courseTakenNoUpgrade.skip, true, 'Course already taken with autoUpgrade:false must be skipped');
+
+  const priorityAlreadySatisfied = RDSParser.shouldSkipAlreadyTaken('CSE332.23', courseWideGroups[1], new Set(['CSE332.2']), true);
+  assert.strictEqual(priorityAlreadySatisfied.skip, true, 'Lower priority when higher priority held must be skipped');
+
+  const priorityUpgradeAllowed = RDSParser.shouldSkipAlreadyTaken('CSE332.2', courseWideGroups[1], new Set(['CSE332.23']), true);
+  assert.strictEqual(priorityUpgradeAllowed.skip, false, 'Higher priority upgrade in chain must still be allowed when autoUpgrade:true');
   const mockFetchNew = async () => ({
     ok: true,
     json: async () => ({
@@ -377,6 +414,104 @@ assert.strictEqual(finalsConflictRes.conflictingWith, 'EEE141.2');
   const updNo = await RDSUpdater.checkForUpdates('1.0.0', mockFetchSame);
   assert.strictEqual(updNo.updateAvailable, false);
   assert.strictEqual(updNo.downloadUrl, RDSUpdater.DEFAULT_DOWNLOAD_URL);
+
+  // 21. Test Portal Page Classification & Login Auto-Fill Guard
+  const challengePage = RDSStorage.classifyPortalPage({
+    pathname: '/',
+    hasTurnstile: true,
+    isCloudflareChallenge: true
+  });
+  assert.strictEqual(challengePage.pageType, 'challenge');
+  assert.strictEqual(challengePage.shouldRedirectToAdvising, false);
+
+  const step1Page = RDSStorage.classifyPortalPage({
+    pathname: '/',
+    hasUserField: true,
+    hasPasswordField: false,
+    hasLogout: false
+  });
+  assert.strictEqual(step1Page.pageType, 'login');
+  assert.strictEqual(step1Page.loginStep, 'username');
+  assert.strictEqual(step1Page.shouldResetRedirectFlag, true);
+  assert.strictEqual(step1Page.shouldRedirectToAdvising, false);
+
+  const step2Page = RDSStorage.classifyPortalPage({
+    pathname: '/common/login/preLogin',
+    hasUserField: false,
+    hasPasswordField: true,
+    hasTurnstile: true,
+    hasLogout: false
+  });
+  assert.strictEqual(step2Page.pageType, 'login');
+  assert.strictEqual(step2Page.loginStep, 'password');
+  assert.strictEqual(step2Page.shouldResetRedirectFlag, true);
+
+  const dashboardPage = RDSStorage.classifyPortalPage({
+    pathname: '/students/home',
+    hasLogout: true
+  });
+  assert.strictEqual(dashboardPage.pageType, 'dashboard');
+  assert.strictEqual(dashboardPage.shouldRedirectToAdvising, true);
+
+  const studentsLandingPage = RDSStorage.classifyPortalPage({
+    pathname: '/students/landing',
+    hasLogout: true
+  });
+  assert.strictEqual(studentsLandingPage.pageType, 'dashboard');
+  assert.strictEqual(studentsLandingPage.shouldRedirectToAdvising, true);
+
+  const loggedInRoot = RDSStorage.classifyPortalPage({
+    pathname: '/',
+    hasLogout: true
+  });
+  assert.strictEqual(loggedInRoot.pageType, 'dashboard');
+  assert.strictEqual(loggedInRoot.shouldRedirectToAdvising, true);
+
+  const postLoginLanding = RDSStorage.classifyPortalPage({
+    pathname: '/students/welcome_notice',
+    referrer: 'https://advising.northsouth.edu/common/login/preLogin',
+    hasLogout: true
+  });
+  assert.strictEqual(postLoginLanding.shouldRedirectToAdvising, true);
+
+  const gradesPage = RDSStorage.classifyPortalPage({
+    pathname: '/students/grades',
+    referrer: 'https://advising.northsouth.edu/common/login/preLogin',
+    hasLogout: true
+  });
+  assert.strictEqual(gradesPage.pageType, 'other');
+  assert.strictEqual(gradesPage.shouldRedirectToAdvising, false);
+
+  const advisingPage = RDSStorage.classifyPortalPage({
+    pathname: '/students/advising',
+    hasLogout: true,
+    hasAdvisingDom: true
+  });
+  assert.strictEqual(advisingPage.pageType, 'advising');
+  assert.strictEqual(advisingPage.shouldRedirectToAdvising, false);
+
+  const advisingWithCfScript = RDSStorage.classifyPortalPage({
+    pathname: '/students/advising',
+    hasAdvisingDom: true,
+    isCloudflareChallenge: true
+  });
+  assert.strictEqual(advisingWithCfScript.pageType, 'advising', 'Advising page must never be suppressed by Cloudflare script flags');
+
+  assert.strictEqual(
+    RDSStorage.shouldAttemptAutoFill({ studentId: '1234567', password: '' }, false),
+    false,
+    'Default placeholder studentId without password should not auto-submit on load'
+  );
+  assert.strictEqual(
+    RDSStorage.shouldAttemptAutoFill({ studentId: '1234567', password: '' }, true),
+    true,
+    'Manual button click should still allow fill attempt'
+  );
+  assert.strictEqual(
+    RDSStorage.shouldAttemptAutoFill({ studentId: '2512833', password: '' }, false),
+    true,
+    'Real studentId should auto-fill Step 1 even without saved password'
+  );
 
   console.log('All RDSParser, Storage & Updater unit tests PASSED successfully!');
 })();

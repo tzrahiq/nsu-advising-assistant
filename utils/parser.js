@@ -17,6 +17,14 @@
     },
 
     /**
+     * Normalize a section code removing any spaces (e.g. "CSE 215.3" -> "CSE215.3").
+     */
+    normalizeSection(str) {
+      if (!str) return '';
+      return str.trim().toUpperCase().replace(/\s+/g, '');
+    },
+
+    /**
      * Extract only the course part without section dot.
      * e.g. "CSE215.3" -> "CSE215", "CSE215L.3" -> "CSE215L", "MAT120" -> "MAT120"
      */
@@ -261,42 +269,123 @@
 
     /**
      * Derive currently held section and its priority index from #advSlip sections.
+     * Accepts either a parsed group object (matches targets in priority order, even if
+     * the held section vanished from #courseList because it is full) or a flat section array.
      * Returns { heldSection: string|null, heldIndex: number }.
      */
-    getHeldSectionForGroup(expandedSections = [], advisedSections = []) {
-      const advisedSet = advisedSections instanceof Set
-        ? advisedSections
-        : new Set(Array.from(advisedSections || [], s => this.cleanCode(s)));
+    getHeldSectionForGroup(groupOrSections = [], advisedSections = []) {
+      const advisedList = Array.from(advisedSections || [], s => this.normalizeSection(s));
+      const advisedSet = new Set(advisedList);
 
-      for (let i = 0; i < expandedSections.length; i++) {
-        const sec = this.cleanCode(expandedSections[i]);
-        if (advisedSet.has(sec)) {
-          return { heldSection: sec, heldIndex: i };
+      if (Array.isArray(groupOrSections)) {
+        for (let i = 0; i < groupOrSections.length; i++) {
+          const sec = this.normalizeSection(groupOrSections[i]);
+          if (advisedSet.has(sec)) {
+            return { heldSection: sec, heldIndex: i };
+          }
+        }
+        return { heldSection: null, heldIndex: -1 };
+      }
+
+      const targets = groupOrSections && Array.isArray(groupOrSections.targets)
+        ? groupOrSections.targets
+        : [];
+      for (let i = 0; i < targets.length; i++) {
+        const target = targets[i];
+        for (const sec of advisedList) {
+          if (this.matchesTargetRule(target, sec)) {
+            return { heldSection: sec, heldIndex: i };
+          }
         }
       }
       return { heldSection: null, heldIndex: -1 };
     },
 
     /**
+     * Check whether a candidate section should be skipped because the exact section
+     * or course is already taken & saved in #advSlip.
+     */
+    shouldSkipAlreadyTaken(candidateSection, group, advisedSections = [], autoUpgrade = true) {
+      const normSection = this.normalizeSection(candidateSection);
+      if (!normSection) return { skip: false, heldSection: null };
+
+      const advisedList = Array.from(advisedSections || [], s => this.normalizeSection(s));
+      const advisedSet = new Set(advisedList);
+
+      // 1. Exact section already taken & saved -> NEVER take or save again
+      if (advisedSet.has(normSection)) {
+        return { skip: true, reason: 'section_already_taken', heldSection: normSection };
+      }
+
+      // 2. Check if another section of the exact same course is already taken & saved
+      const targetCourse = this.getCourseOnly(normSection);
+      let existingCourseSection = null;
+      for (const sec of advisedList) {
+        if (this.getCourseOnly(sec) === targetCourse) {
+          existingCourseSection = sec;
+          break;
+        }
+      }
+
+      if (existingCourseSection) {
+        if (!autoUpgrade) {
+          return { skip: true, reason: 'course_already_taken_no_upgrade', heldSection: existingCourseSection };
+        }
+
+        if (group && Array.isArray(group.targets)) {
+          const { heldSection, heldIndex } = this.getHeldSectionForGroup(group, advisedSet);
+          if (heldIndex !== -1) {
+            if (group.type !== 'priority') {
+              return { skip: true, reason: 'course_already_satisfied', heldSection };
+            }
+            const candidateTargetIdx = group.targets.findIndex(t => this.matchesTargetRule(t, normSection));
+            if (candidateTargetIdx === -1 || candidateTargetIdx >= heldIndex) {
+              return { skip: true, reason: 'not_higher_priority', heldSection };
+            }
+          }
+        }
+      }
+
+      return { skip: false, heldSection: existingCourseSection };
+    },
+
+    /**
      * Expand all groups with available sections found on the portal page.
-     * Preserves groups with no matching sections so the UI can report "Not found on page".
+     * Preserves all groups even when full sections vanish from #courseList.
      */
     expandAllGroups(groups, availableSections = []) {
       const availableSet = new Set(availableSections.map(s => this.cleanCode(s)));
       const result = [];
       for (const group of groups) {
         const expandedSections = [];
-        for (const target of group.targets) {
+        const targetEntries = [];
+        const seen = new Set();
+
+        for (let tIndex = 0; tIndex < group.targets.length; tIndex++) {
+          const target = group.targets[tIndex];
           const exp = this.expandTarget(target, availableSections);
-          expandedSections.push(...exp);
+          const dedupForTarget = [];
+          for (const sec of exp) {
+            const norm = this.cleanCode(sec);
+            if (!seen.has(norm)) {
+              seen.add(norm);
+              expandedSections.push(norm);
+              dedupForTarget.push(norm);
+            }
+          }
+          targetEntries.push({
+            target,
+            targetIndex: tIndex,
+            sections: dedupForTarget
+          });
         }
-        // Deduplicate preserving order
-        const unique = Array.from(new Set(expandedSections));
-        const hasAnyOnPage = unique.some(sec => availableSet.has(this.cleanCode(sec)));
+
+        const hasAnyOnPage = expandedSections.some(sec => availableSet.has(this.cleanCode(sec)));
         result.push({
           ...group,
-          expanded: unique,
-          notFoundOnPage: unique.length === 0 || (availableSet.size > 0 && !hasAnyOnPage)
+          expanded: expandedSections,
+          targetEntries,
+          notFoundOnPage: expandedSections.length === 0 || (availableSet.size > 0 && !hasAnyOnPage)
         });
       }
       return result;

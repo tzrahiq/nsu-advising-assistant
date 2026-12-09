@@ -11,6 +11,7 @@
     jitter: true,             // Jitter +/- 0.5s
     soundEnabled: true,       // Audio chimes
     soundVolume: 0.75,        // Volume 0.0 to 1.0
+    autoGrab: true,           // Automatically grab & save open seats (false = alert-only: notification + sound)
     autoSave: true,           // Automatically execute saveadvising(0)
     autoUpgrade: true,        // Automatically upgrade if higher priority section opens
     autoRefreshOnClosed: true,// Refresh when advising window is closed
@@ -175,6 +176,108 @@
 
     async clearLogs() {
       await this.set('rds_logs', []);
+    },
+
+    /**
+     * Classify the current NSU RDS/Advising page for login automation and advising redirect.
+     */
+    classifyPortalPage({
+      pathname = '/',
+      referrer = '',
+      hasUserField = false,
+      hasPasswordField = false,
+      hasTurnstile = false,
+      hasLogout = false,
+      hasAdvisingDom = false,
+      isCloudflareChallenge = false
+    } = {}) {
+      const path = String(pathname || '/').replace(/\/+$/, '') || '/';
+      const lowerPath = path.toLowerCase();
+      const isAdvisingPage = Boolean(hasAdvisingDom || lowerPath.includes('/advising'));
+
+      // Never let Turnstile/Cloudflare flags block an actual advising or logged-in page
+      if (isAdvisingPage) {
+        return {
+          pageType: 'advising',
+          loginStep: null,
+          shouldRedirectToAdvising: false,
+          shouldResetRedirectFlag: false
+        };
+      }
+
+      if (isCloudflareChallenge && !hasUserField && !hasPasswordField && !hasLogout) {
+        return {
+          pageType: 'challenge',
+          loginStep: null,
+          shouldRedirectToAdvising: false,
+          shouldResetRedirectFlag: false
+        };
+      }
+
+      const hasLoginForm = Boolean(hasUserField || hasPasswordField || hasTurnstile);
+      if (hasLoginForm && !hasLogout) {
+        const loginStep = hasPasswordField
+          ? 'password'
+          : (hasUserField ? 'username' : 'challenge_only');
+        return {
+          pageType: 'login',
+          loginStep,
+          shouldRedirectToAdvising: false,
+          shouldResetRedirectFlag: true
+        };
+      }
+
+      const landingPaths = [
+        '/students',
+        '/students/landing',
+        '/students/index',
+        '/students/home',
+        '/students/welcome',
+        '/students/dashboard',
+        '/home',
+        '/common/home'
+      ];
+      const isLoginUrl = lowerPath === '/' || /\/(login|prelogin|auth|signin)/i.test(lowerPath);
+      const isExactLanding = landingPaths.includes(lowerPath) || (hasLogout && isLoginUrl);
+      const cameFromLogin = Boolean(
+        hasLogout &&
+        /\/(login|prelogin|auth|signin)/i.test(String(referrer || '')) &&
+        !lowerPath.includes('/grades') &&
+        !lowerPath.includes('/payment') &&
+        !lowerPath.includes('/account')
+      );
+
+      if (isExactLanding || cameFromLogin) {
+        return {
+          pageType: 'dashboard',
+          loginStep: null,
+          shouldRedirectToAdvising: true,
+          shouldResetRedirectFlag: false
+        };
+      }
+
+      return {
+        pageType: 'other',
+        loginStep: null,
+        shouldRedirectToAdvising: false,
+        shouldResetRedirectFlag: false
+      };
+    },
+
+    /**
+     * Determine whether credentials from a profile should be auto-filled.
+     * Prevents auto-submitting the untouched placeholder default ID ('1234567' with empty password).
+     */
+    shouldAttemptAutoFill(profile, forceOverwrite = false) {
+      if (!profile) return false;
+      const studentId = String(profile.studentId || '').trim();
+      if (!studentId) return false;
+      if (forceOverwrite) return true;
+      const hasPassword = Boolean(profile.password && String(profile.password).length > 0);
+      if (studentId === '1234567' && !hasPassword) {
+        return false;
+      }
+      return true;
     }
   };
 

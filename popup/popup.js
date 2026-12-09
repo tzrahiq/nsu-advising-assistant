@@ -34,6 +34,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let activeTab = null;
   let isRdsTab = false;
+  let tabConnected = false;
+  let currentPageType = null;
   let isMonitoring = false;
   let profiles = [];
   let currentProfile = null;
@@ -63,14 +65,28 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const response = await chrome.tabs.sendMessage(activeTab.id, { action: 'GET_STATUS' });
       if (response) {
+        tabConnected = true;
+        currentPageType = response.pageType || (response.isAdvisingPage ? 'advising' : 'other');
         isMonitoring = response.isMonitoring;
         updateMonitoringUI(isMonitoring);
-        statusDetail.textContent = response.windowOpen ? 'Advising Window Open' : 'Advising Window Waiting/Closed';
+        if (currentPageType !== 'advising' && !isMonitoring) {
+          statusText.textContent = currentPageType === 'login' ? 'On Login Page' : 'Not on Advising Page';
+          statusDetail.textContent = currentPageType === 'login'
+            ? 'Finish logging in to open Advising'
+            : 'Click below to open /students/advising';
+          btnToggleMonitor.textContent = currentPageType === 'login'
+            ? '🔑 Log In First (Auto-Fill Active)'
+            : '🧭 Go to Advising Window';
+        } else {
+          statusDetail.textContent = response.windowOpen ? 'Advising Window Open' : 'Advising Window Waiting/Closed';
+        }
       }
     } catch (e) {
-      // Content script might be loading or tab not refreshed
-      statusText.textContent = 'Ready';
-      statusDetail.textContent = 'Click to open or reload advising page';
+      // Content script disconnected (e.g. extension was reloaded) or page not finished loading
+      tabConnected = false;
+      statusText.textContent = 'Refresh Needed';
+      statusDetail.textContent = 'Reload the RDS tab to reconnect';
+      btnToggleMonitor.textContent = '🔄 Refresh RDS Tab to Connect';
     }
   } else {
     portalBadge.textContent = 'Not on RDS';
@@ -138,15 +154,33 @@ document.addEventListener('DOMContentLoaded', async () => {
   btnToggleMonitor.addEventListener('click', async () => {
     if (!isRdsTab || !activeTab) return;
 
+    if (!tabConnected) {
+      await chrome.tabs.reload(activeTab.id);
+      window.close();
+      return;
+    }
+
     try {
       const response = await chrome.tabs.sendMessage(activeTab.id, { action: 'TOGGLE_MONITOR' });
+      if (response && response.requiresAdvisingPage) {
+        if (response.pageType === 'login' || response.pageType === 'challenge') {
+          statusText.textContent = 'Log In Required';
+          statusDetail.textContent = 'Complete login first, then start monitoring on /students/advising';
+          return;
+        }
+        const origin = new URL(activeTab.url).origin;
+        await chrome.tabs.update(activeTab.id, { url: `${origin}/students/advising` });
+        window.close();
+        return;
+      }
       if (response) {
         isMonitoring = response.isMonitoring;
         updateMonitoringUI(isMonitoring);
       }
     } catch (err) {
       console.error('Failed to communicate with tab:', err);
-      alert('Could not connect to RDS tab. Please refresh the RDS page and try again.');
+      await chrome.tabs.reload(activeTab.id);
+      window.close();
     }
   });
 

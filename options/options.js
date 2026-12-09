@@ -19,6 +19,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Automation Settings Elements
   const inputInterval = document.getElementById('setting-interval');
   const inputJitter = document.getElementById('setting-jitter');
+  const inputAutoGrab = document.getElementById('setting-autograb');
   const inputAutosave = document.getElementById('setting-autosave');
   const inputAutoupgrade = document.getElementById('setting-autoupgrade');
   const inputAutorefreshClosed = document.getElementById('setting-autorefresh-closed');
@@ -95,6 +96,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Populate Automation Inputs
     inputInterval.value = settings.interval || 2.0;
     inputJitter.checked = Boolean(settings.jitter);
+    if (inputAutoGrab) inputAutoGrab.checked = settings.autoGrab !== false;
     inputAutosave.checked = Boolean(settings.autoSave);
     inputAutoupgrade.checked = Boolean(settings.autoUpgrade);
     inputAutorefreshClosed.checked = Boolean(settings.autoRefreshOnClosed);
@@ -282,6 +284,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const updatedSettings = {
       interval: parseFloat(inputInterval.value) || 2.0,
       jitter: inputJitter.checked,
+      autoGrab: inputAutoGrab ? inputAutoGrab.checked : true,
       autoSave: inputAutosave.checked,
       autoUpgrade: inputAutoupgrade.checked,
       autoRefreshOnClosed: inputAutorefreshClosed.checked,

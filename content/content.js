@@ -14,6 +14,7 @@
 
   // Global Controller State
   let isMonitoring = false;
+  let currentPageType = 'other';
   let monitorTimer = null;
   let settings = {};
   let activeProfile = null;
@@ -27,54 +28,116 @@
   let activeGrabTracker = null;
   const lastUnparseableLog = {};
   const lastFinalsBlockLog = {};
+  const lastNotifyOnlyAlert = {};
+  const knownLabBaseCourses = new Set();
+  const knownTheoryBaseCourses = new Set();
 
   const SESSION_REDIRECT_KEY = 'rds_assistant_redirected_advising';
   const SLOW_RESPONSE_MS = 4000;
+
+  function isElementVisible(el) {
+    if (!el) return false;
+    if (el.tagName === 'INPUT' && String(el.type).toLowerCase() === 'hidden') return false;
+    const style = window.getComputedStyle ? window.getComputedStyle(el) : null;
+    if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+    return true;
+  }
+
+  function getVisibleField(selector) {
+    return Array.from(document.querySelectorAll(selector)).find(isElementVisible) || null;
+  }
+
+  function getAdvisingTargetUrl() {
+    const link = document.querySelector("a[href*='/students/advising' i]");
+    if (link && link.href) {
+      try {
+        const parsed = new URL(link.href, window.location.origin);
+        if (parsed.origin === window.location.origin && parsed.pathname.toLowerCase().includes('/advising')) {
+          return parsed.href;
+        }
+      } catch (_) {}
+    }
+    return `${window.location.origin}/students/advising`;
+  }
 
   // --------------------------------------------------------------------------
   // 1. Initialization & Router
   // --------------------------------------------------------------------------
 
   async function init() {
-    settings = await RDSStorage.getSettings();
-    activeProfile = await RDSStorage.getActiveProfile();
-    currentLogs = await RDSStorage.getLogs();
+    try {
+      settings = await RDSStorage.getSettings();
+      activeProfile = await RDSStorage.getActiveProfile();
+      currentLogs = await RDSStorage.getLogs();
+    } catch (err) {
+      console.error('[RDS Assistant] Storage load warning:', err);
+      settings = settings && Object.keys(settings).length ? settings : {
+        interval: 2.0,
+        jitter: true,
+        soundEnabled: true,
+        soundVolume: 0.75,
+        autoGrab: true,
+        autoSave: true,
+        autoUpgrade: true,
+        autoRefreshOnClosed: true,
+        refreshDelayOnClosed: 30,
+        desktopNotifications: true,
+        autoFillLogin: true,
+        reloadMode: 'background',
+        autoStartOnAdvising: false,
+        autoRedirectToAdvising: true,
+        autoSubmitCaptcha: true,
+        sessionHeartbeat: true,
+        autoPairLabs: true,
+        blockSameDayFinals: false,
+        backgroundKeepAlive: true
+      };
+      currentLogs = Array.isArray(currentLogs) ? currentLogs : [];
+    }
 
     const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
-    const isLoginPage = Boolean(
-      document.getElementById('UserName') ||
-      document.querySelector("input[type='password'], input[name='Password'], input[name='password'], .cf-turnstile, [name='cf-turnstile-response']") ||
-      pathname === '/' ||
-      pathname.includes('login') ||
-      pathname.includes('auth')
+    const userField = getVisibleField("#UserName, input[name='UserName'], input[name='username']");
+    const passField = getVisibleField("#password, #Password, input[type='password'], input[name='Password'], input[name='password']");
+    const turnstileElem = document.querySelector('.cf-turnstile, [data-sitekey], [name="cf-turnstile-response"], input[name="captcha"]');
+    const hasLogout = Boolean(document.querySelector("a[href*='logout' i], form[action*='logout' i], a[href*='signout' i], a[href*='logoff' i]"));
+    const hasAdvisingDom = Boolean(document.getElementById('advSlip') || document.getElementById('courseList'));
+    const isCloudflareChallenge = !hasAdvisingDom && !hasLogout && !userField && !passField && Boolean(
+      document.title === 'Just a moment...' ||
+      document.getElementById('challenge-form') ||
+      document.getElementById('challenge-running')
     );
 
-    const isAdvisingPage = Boolean(
-      pathname.includes('/advising') ||
-      document.getElementById('advSlip') ||
-      document.getElementById('courseList')
-    );
-    const isDashboardLanding = !isAdvisingPage && (
-      pathname === '/students' ||
-      pathname === '/students/index' ||
-      pathname === '/students/home'
-    );
-    const hasLogout = Boolean(document.querySelector("a[href*='logout'], form[action*='logout'], a[href*='signout']"));
+    const pageInfo = RDSStorage.classifyPortalPage({
+      pathname,
+      referrer: document.referrer || '',
+      hasUserField: Boolean(userField),
+      hasPasswordField: Boolean(passField),
+      hasTurnstile: Boolean(turnstileElem),
+      hasLogout,
+      hasAdvisingDom,
+      isCloudflareChallenge
+    });
+    currentPageType = pageInfo.pageType;
 
-    if (isLoginPage && !isAdvisingPage) {
-      if (hasLogout && settings.autoRedirectToAdvising && !sessionStorage.getItem(SESSION_REDIRECT_KEY)) {
-        sessionStorage.setItem(SESSION_REDIRECT_KEY, '1');
-        console.log('[RDS Assistant] Already logged in, auto-redirecting to advising...');
-        window.location.href = `${window.location.origin}/students/advising`;
-        return;
-      }
-      setupLoginHelper();
-    } else if (isDashboardLanding && settings.autoRedirectToAdvising && !sessionStorage.getItem(SESSION_REDIRECT_KEY)) {
-      sessionStorage.setItem(SESSION_REDIRECT_KEY, '1');
-      console.log('[RDS Assistant] On student dashboard landing, auto-redirecting to advising...');
-      window.location.href = `${window.location.origin}/students/advising`;
+    if (pageInfo.shouldResetRedirectFlag) {
+      sessionStorage.removeItem(SESSION_REDIRECT_KEY);
+    }
+
+    if (pageInfo.pageType === 'challenge') {
       return;
     }
+
+    if (pageInfo.pageType === 'login') {
+      setupLoginHelper();
+    } else if (pageInfo.shouldRedirectToAdvising && settings.autoRedirectToAdvising && !sessionStorage.getItem(SESSION_REDIRECT_KEY)) {
+      sessionStorage.setItem(SESSION_REDIRECT_KEY, '1');
+      const targetUrl = getAdvisingTargetUrl();
+      console.log('[RDS Assistant] Redirecting to advising window:', targetUrl);
+      window.location.href = targetUrl;
+      return;
+    }
+
+    const isAdvisingPage = pageInfo.pageType === 'advising';
 
     // Initialize the In-Page HUD ONLY on the advising portal page
     if (isAdvisingPage) {
@@ -95,12 +158,6 @@
         }, 500);
       }
     }
-
-    // Release monitor leader lock cleanly on navigation/unload
-    window.addEventListener('pagehide', releaseMonitorLock);
-
-    // Sync monitoring state with extension popup
-    chrome.runtime.onMessage.addListener(handleRuntimeMessage);
   }
 
   /**
@@ -181,21 +238,88 @@
   // 2. Login Page Helper (with Cloudflare Turnstile & 4-Digit CAPTCHA Support)
   // --------------------------------------------------------------------------
 
+  function setNativeInputValue(input, value) {
+    if (!input) return;
+    const proto = window.HTMLInputElement && window.HTMLInputElement.prototype;
+    const descriptor = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
+    if (descriptor && typeof descriptor.set === 'function') {
+      descriptor.set.call(input, value);
+    } else {
+      input.value = value;
+    }
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function findLoginSubmitButton(form, step = 'username') {
+    const scope = form || document;
+    const selectorGroups = step === 'username'
+      ? [
+          "button[type='submit'][name='commit'], input[type='submit'][name='commit']",
+          "input[value='Next' i], button[value='Next' i], input[value*='Next' i]",
+          "button[data-auth-submit], input[type='submit'], button[type='submit']"
+        ]
+      : [
+          "input[value*='Login' i], button[value*='Login' i], input[value*='Sign In' i], button[value*='Sign In' i]",
+          "#btnLogin",
+          "button[type='submit'][name='commit'], input[type='submit'][name='commit']",
+          "button[data-auth-submit], input[type='submit'], button[type='submit']"
+        ];
+
+    for (const selector of selectorGroups) {
+      const match = Array.from(scope.querySelectorAll(selector)).find((el) => {
+        if (el.closest('#rds-login-helper-bar')) return false;
+        if (el.disabled) return false;
+        return isElementVisible(el);
+      });
+      if (match) return match;
+    }
+    return null;
+  }
+
+  function submitLoginForm(form, submitBtn) {
+    if (submitBtn && !submitBtn.disabled) {
+      submitBtn.click();
+      return true;
+    }
+    if (form) {
+      if (typeof form.requestSubmit === 'function') {
+        form.requestSubmit();
+      } else {
+        form.submit();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function hasLoginErrorBanner() {
+    const selectors = [".alert-danger", ".auth-alert--error", ".error-message", ".text-danger", "[role='alert']"];
+    return selectors.some((sel) =>
+      Array.from(document.querySelectorAll(sel)).some((el) =>
+        !el.closest('#rds-login-helper-bar') &&
+        isElementVisible(el) &&
+        el.textContent &&
+        el.textContent.trim().length > 0
+      )
+    );
+  }
+
   function setupLoginHelper() {
-    const userField = document.querySelector("#UserName, input[name='UserName'], input[name='username']");
-    const passField = document.querySelector("input[type='password'], input[name='Password'], input[name='password']");
-    const turnstileElem = document.querySelector('.cf-turnstile, [data-sitekey], [name="cf-turnstile-response"]');
+    const userField = getVisibleField("#UserName, input[name='UserName'], input[name='username']");
+    const passField = getVisibleField("#password, #Password, input[type='password'], input[name='Password'], input[name='password']");
+    const turnstileElem = document.querySelector('.cf-turnstile, [data-sitekey], [name="cf-turnstile-response"], input[name="captcha"]');
 
     if (!userField && !passField && !turnstileElem) return;
 
     console.log('[RDS Assistant] Login portal detected');
 
-    const container = (userField && userField.closest('form')) ||
-                      (passField && passField.closest('form')) ||
-                      document.querySelector('form') ||
-                      document.body;
+    const formContainer = (passField && passField.closest('form')) ||
+                          (userField && userField.closest('form')) ||
+                          document.querySelector('form');
+    const mountTarget = formContainer || document.body;
 
-    if (!container || document.getElementById('rds-login-helper-bar')) return;
+    if (!mountTarget || document.getElementById('rds-login-helper-bar')) return;
 
     const bar = document.createElement('div');
     bar.id = 'rds-login-helper-bar';
@@ -231,74 +355,156 @@
       ">Auto-Fill & Submit</button>
     `;
 
-    container.insertBefore(bar, container.firstChild);
-
-    document.getElementById('rds-quick-fill-btn').addEventListener('click', () => {
-      fillCredentialsAndWatch();
-    });
-
-    if (settings.autoFillLogin && activeProfile && activeProfile.studentId) {
-      setTimeout(() => {
-        fillCredentialsAndWatch();
-      }, 300);
+    // Mount outside <form> when possible so helper buttons are never inside the portal form DOM
+    if (formContainer && formContainer.parentNode) {
+      formContainer.parentNode.insertBefore(bar, formContainer);
+    } else {
+      mountTarget.insertBefore(bar, mountTarget.firstChild);
     }
 
-    function fillCredentialsAndWatch() {
-      if (!activeProfile) return;
+    let step1Submitted = false;
+    let cleanupActiveWatchers = null;
 
-      const user = document.querySelector("#UserName, input[name='UserName'], input[name='username']");
-      if (user && activeProfile.studentId && !user.value) {
-        user.value = activeProfile.studentId;
-        user.dispatchEvent(new Event('input', { bubbles: true }));
-        user.dispatchEvent(new Event('change', { bubbles: true }));
+    function setLoginStatus(text, color = '#94a3b8') {
+      const statusText = document.getElementById('rds-login-status-text');
+      if (statusText) {
+        statusText.textContent = text;
+        statusText.style.color = color;
+      }
+    }
+
+    document.getElementById('rds-quick-fill-btn').addEventListener('click', () => {
+      fillCredentialsAndWatch(true);
+    });
+
+    if (settings.autoFillLogin && RDSStorage.shouldAttemptAutoFill(activeProfile, false)) {
+      setTimeout(() => {
+        fillCredentialsAndWatch(false);
+      }, 250);
+    } else if (settings.autoFillLogin && activeProfile && activeProfile.studentId === '1234567' && !activeProfile.password) {
+      setLoginStatus('Set your Student ID in extension popup', '#fbbf24');
+    }
+
+    function watchForDynamicStep2() {
+      let handled = false;
+      const step2Observer = new MutationObserver(() => {
+        if (handled) return;
+        const dynamicPass = getVisibleField("#password, #Password, input[type='password'], input[name='Password'], input[name='password']");
+        if (dynamicPass) {
+          handled = true;
+          step2Observer.disconnect();
+          setTimeout(() => fillCredentialsAndWatch(false), 150);
+        }
+      });
+      step2Observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+      setTimeout(() => step2Observer.disconnect(), 15000);
+    }
+
+    function fillCredentialsAndWatch(isManual = false) {
+      if (!RDSStorage.shouldAttemptAutoFill(activeProfile, isManual)) {
+        setLoginStatus('Set your Student ID in extension popup', '#fbbf24');
+        return;
       }
 
-      const pass = document.querySelector("input[type='password'], input[name='Password'], input[name='password']");
-      if (pass && activeProfile.password && !pass.value) {
-        pass.value = activeProfile.password;
-        pass.dispatchEvent(new Event('input', { bubbles: true }));
-        pass.dispatchEvent(new Event('change', { bubbles: true }));
+      if (cleanupActiveWatchers) {
+        cleanupActiveWatchers();
+        cleanupActiveWatchers = null;
       }
 
-      // If Step 1 only (username entered, no password field visible yet)
+      const user = getVisibleField("#UserName, input[name='UserName'], input[name='username']");
+      const pass = getVisibleField("#password, #Password, input[type='password'], input[name='Password'], input[name='password']");
+      const activeForm = (pass && pass.closest('form')) ||
+                         (user && user.closest('form')) ||
+                         formContainer ||
+                         document.querySelector('form');
+
+      if (user && activeProfile.studentId && (isManual || !user.value.trim())) {
+        setNativeInputValue(user, String(activeProfile.studentId).trim());
+      }
+
+      if (pass && activeProfile.password && (isManual || !pass.value)) {
+        setNativeInputValue(pass, activeProfile.password);
+      }
+
+      // Step 1: Username-only step (unless a Turnstile/CAPTCHA widget also shares Step 1)
       if (user && !pass) {
-        const nextBtn = document.querySelector("input[type='submit'], button[type='submit'], input[value*='Next'], button");
-        if (nextBtn && settings.autoSubmitCaptcha) {
-          console.log('[RDS Assistant] Step 1 filled, advancing...');
-          const statusText = document.getElementById('rds-login-status-text');
-          if (statusText) statusText.textContent = 'Advancing to Step 2...';
-          setTimeout(() => nextBtn.click(), 400);
+        const step1Challenge = document.querySelector('.cf-turnstile, [data-sitekey], [name="cf-turnstile-response"], input[name="captcha"]');
+        if (step1Challenge) {
+          watchTurnstileAndCaptcha(activeForm, null, 'username', isManual);
+          return;
+        }
+
+        if (!isManual && hasLoginErrorBanner()) {
+          setLoginStatus('Login error detected — click Auto-Fill & Submit', '#f87171');
+          return;
+        }
+
+        if (isManual || (settings.autoFillLogin && !step1Submitted)) {
+          const nextBtn = findLoginSubmitButton(activeForm, 'username');
+          if (nextBtn || activeForm) {
+            step1Submitted = true;
+            console.log('[RDS Assistant] Step 1 filled, submitting username...');
+            setLoginStatus('Advancing to Step 2...', '#38bdf8');
+            watchForDynamicStep2();
+            setTimeout(() => submitLoginForm(activeForm, nextBtn), 250);
+          } else {
+            setLoginStatus('Next button not found on Step 1', '#f87171');
+          }
         }
         return;
       }
 
-      // Watch for Cloudflare Turnstile token or fallback 4-digit CAPTCHA
-      watchTurnstileAndCaptcha();
+      // Step 2: Password / Turnstile / CAPTCHA
+      watchTurnstileAndCaptcha(activeForm, pass, 'password', isManual);
     }
 
-    function watchTurnstileAndCaptcha() {
+    function watchTurnstileAndCaptcha(activeForm, passInput, step = 'password', isManual = false) {
       let isSubmitted = false;
-      const statusText = document.getElementById('rds-login-status-text');
+
+      if (!isManual && hasLoginErrorBanner()) {
+        setLoginStatus('Login error detected — verify & submit manually', '#f87171');
+        if (passInput) passInput.focus();
+        return;
+      }
 
       function triggerSubmit(reason) {
         if (isSubmitted) return;
-        isSubmitted = true;
-        console.log(`[RDS Assistant] Auto-submitting login (${reason})...`);
-        if (statusText) {
-          statusText.textContent = '🚀 Submitting login...';
-          statusText.style.color = '#34d399';
+        const currentPass = getVisibleField("#password, #Password, input[type='password'], input[name='Password'], input[name='password']") || passInput;
+        if (currentPass && !currentPass.value) {
+          setLoginStatus('Verified — enter password to login', '#fbbf24');
+          currentPass.focus();
+          return;
         }
+        isSubmitted = true;
+        if (cleanupActiveWatchers) {
+          cleanupActiveWatchers();
+          cleanupActiveWatchers = null;
+        }
+        console.log(`[RDS Assistant] Auto-submitting login (${reason})...`);
+        setLoginStatus('Submitting login...', '#34d399');
 
         setTimeout(() => {
-          const submitBtn = document.querySelector("input[value*='Login'], input[type='submit'], #btnLogin, button[type='submit']");
-          if (submitBtn) {
-            submitBtn.click();
-          } else {
-            const form = document.querySelector('form');
-            if (form) form.submit();
-          }
+          const submitBtn = findLoginSubmitButton(activeForm, step);
+          submitLoginForm(activeForm, submitBtn);
         }, 250);
       }
+
+      function checkTurnstileReady() {
+        const turnstileInput = Array.from(
+          document.querySelectorAll('input[name="cf-turnstile-response"], textarea[name="cf-turnstile-response"], input[name="g-recaptcha-response"]')
+        ).find((el) => el.value && el.value.trim().length > 10);
+        if (turnstileInput) {
+          if (isManual || settings.autoSubmitCaptcha) {
+            triggerSubmit('Turnstile token verified');
+          } else {
+            setLoginStatus('Turnstile verified — click Login', '#34d399');
+          }
+          return true;
+        }
+        return false;
+      }
+
+      if (checkTurnstileReady()) return;
 
       // 1. Cloudflare Turnstile Detection & Token Watcher
       let pollCount = 0;
@@ -309,24 +515,22 @@
         }
 
         pollCount++;
-        // Check if Cloudflare Turnstile has written a response token
-        const turnstileInput = document.querySelector('input[name="cf-turnstile-response"], textarea[name="cf-turnstile-response"], input[name="g-recaptcha-response"]');
-        if (turnstileInput && turnstileInput.value && turnstileInput.value.trim().length > 10) {
+        if (checkTurnstileReady()) {
           clearInterval(turnstilePoll);
-          triggerSubmit('Cloudflare Turnstile token verified');
           return;
         }
 
         // Detect if Turnstile widget is rendering
         const widget = document.querySelector('.cf-turnstile, [data-sitekey], iframe[src*="challenges.cloudflare.com"]');
-        if (widget && statusText && !isSubmitted) {
-          if (pollCount % 4 === 0) {
-            statusText.textContent = '🛡️ Cloudflare Turnstile active...';
-            statusText.style.color = '#38bdf8';
+        if (widget && !isSubmitted && pollCount % 4 === 0) {
+          const currentPass = getVisibleField("#password, #Password, input[type='password'], input[name='Password'], input[name='password']") || passInput;
+          if (currentPass && !currentPass.value) {
+            setLoginStatus('Enter password & complete verification', '#fbbf24');
+          } else {
+            setLoginStatus('Cloudflare Turnstile active...', '#38bdf8');
           }
         }
 
-        // Stop polling after 90 seconds
         if (pollCount > 360) {
           clearInterval(turnstilePoll);
         }
@@ -338,27 +542,37 @@
           observer.disconnect();
           return;
         }
-        const turnstileInput = document.querySelector('input[name="cf-turnstile-response"], textarea[name="cf-turnstile-response"], input[name="g-recaptcha-response"]');
-        if (turnstileInput && turnstileInput.value && turnstileInput.value.trim().length > 10) {
+        if (checkTurnstileReady()) {
           observer.disconnect();
           clearInterval(turnstilePoll);
-          triggerSubmit('Cloudflare Turnstile token detected by observer');
         }
       });
       observer.observe(document.body, { childList: true, subtree: true, attributes: true });
 
       // 2. Legacy 4-digit CAPTCHA fallback
       const captchaInput = document.querySelector("input[name='captcha']");
+      let onCaptchaInput = null;
       if (captchaInput) {
-        captchaInput.focus();
+        if (!passInput || passInput.value) {
+          captchaInput.focus();
+        }
         captchaInput.style.outline = '2px solid #38bdf8';
-        captchaInput.addEventListener('input', () => {
+        onCaptchaInput = () => {
           const val = captchaInput.value.trim();
-          if (settings.autoSubmitCaptcha && val.length >= 4 && /^\d+$/.test(val)) {
+          if ((isManual || settings.autoSubmitCaptcha) && val.length >= 4 && /^\d+$/.test(val)) {
             triggerSubmit('4-digit CAPTCHA entered');
           }
-        });
+        };
+        captchaInput.addEventListener('input', onCaptchaInput);
       }
+
+      cleanupActiveWatchers = () => {
+        clearInterval(turnstilePoll);
+        observer.disconnect();
+        if (captchaInput && onCaptchaInput) {
+          captchaInput.removeEventListener('input', onCaptchaInput);
+        }
+      };
     }
   }
 
@@ -441,11 +655,17 @@
         <!-- Quick Settings Bar -->
         <div class="rds-hud-settings-row">
           <div class="rds-hud-toggles">
+            <button type="button" class="rds-hud-toggle-btn ${settings.autoGrab !== false ? 'active' : ''}" id="rds-toggle-autograb" title="When OFF, only sends a notification + sound alert without grabbing or saving">
+              🎯 Auto-Grab
+            </button>
             <button type="button" class="rds-hud-toggle-btn ${settings.autoSave ? 'active' : ''}" id="rds-toggle-autosave">
-              💾 Auto-Save
+              💾 Save
             </button>
             <button type="button" class="rds-hud-toggle-btn ${settings.autoUpgrade ? 'active' : ''}" id="rds-toggle-upgrade">
               ⚡ Upgrade
+            </button>
+            <button type="button" class="rds-hud-toggle-btn ${settings.reloadMode === 'hard' ? 'active' : ''}" id="rds-toggle-reloadmode" title="ON: Full Page Reload | OFF: Silent Background Sync">
+              🔄 Full Reload
             </button>
           </div>
           <div class="rds-hud-slider-group">
@@ -550,8 +770,10 @@
     const btnMinimize = document.getElementById('rds-btn-minimize');
     const btnClose = document.getElementById('rds-btn-close');
     const btnClearLogs = document.getElementById('rds-btn-clear-logs');
+    const toggleAutoGrab = document.getElementById('rds-toggle-autograb');
     const toggleAutoSave = document.getElementById('rds-toggle-autosave');
     const toggleUpgrade = document.getElementById('rds-toggle-upgrade');
+    const toggleReloadMode = document.getElementById('rds-toggle-reloadmode');
     const intervalSlider = document.getElementById('rds-interval-slider');
     const targetsInput = document.getElementById('rds-targets-input');
     const audioPrompt = document.getElementById('rds-audio-prompt');
@@ -619,6 +841,27 @@
       renderLogs();
     });
 
+    if (toggleAutoGrab) {
+      toggleAutoGrab.addEventListener('click', async () => {
+        settings.autoGrab = !(settings.autoGrab !== false);
+        await RDSStorage.saveSettings({ autoGrab: settings.autoGrab });
+        toggleAutoGrab.classList.toggle('active', settings.autoGrab);
+        addLogEntry(
+          settings.autoGrab ? 'START' : 'ALERT',
+          settings.autoGrab
+            ? 'Auto-Grab enabled (will click & save open seats).'
+            : 'Auto-Grab OFF — Notify & Sound Only mode active.'
+        );
+        if (isMonitoring) {
+          updateHUDStatus(
+            'Running',
+            settings.autoGrab ? 'Monitoring sections...' : 'Monitoring (Notify Only)...',
+            'running'
+          );
+        }
+      });
+    }
+
     toggleAutoSave.addEventListener('click', async () => {
       settings.autoSave = !settings.autoSave;
       await RDSStorage.saveSettings({ autoSave: settings.autoSave });
@@ -630,6 +873,20 @@
       await RDSStorage.saveSettings({ autoUpgrade: settings.autoUpgrade });
       toggleUpgrade.classList.toggle('active', settings.autoUpgrade);
     });
+
+    if (toggleReloadMode) {
+      toggleReloadMode.addEventListener('click', async () => {
+        settings.reloadMode = settings.reloadMode === 'hard' ? 'background' : 'hard';
+        await RDSStorage.saveSettings({ reloadMode: settings.reloadMode });
+        toggleReloadMode.classList.toggle('active', settings.reloadMode === 'hard');
+        addLogEntry(
+          settings.reloadMode === 'hard' ? 'START' : 'ALERT',
+          settings.reloadMode === 'hard'
+            ? 'Full Page Reload enabled (waits for course table on each reload).'
+            : 'Silent Background Sync enabled.'
+        );
+      });
+    }
 
     intervalSlider.addEventListener('input', async (e) => {
       const val = parseFloat(e.target.value);
@@ -805,9 +1062,9 @@
     clistRows.forEach(r => {
       const firstCell = r.querySelector('td');
       const cellText = (firstCell ? firstCell.textContent : r.textContent || '').trim();
-      const match = cellText.match(/\b([A-Za-z]{2,5}\d{3}[A-Za-z0-9]*\.\d+)\b/);
+      const match = cellText.match(/\b([A-Za-z]{2,5}\s*\d{3}[A-Za-z0-9]*\s*\.\s*\d+)\b/);
       if (match) {
-        sections.add(RDSParser.cleanCode(match[1]));
+        sections.add(RDSParser.normalizeSection(match[1]));
       }
     });
 
@@ -815,8 +1072,8 @@
     const cells = root.querySelectorAll('#courseList td, td');
     cells.forEach(c => {
       const text = (c.textContent || '').trim();
-      if (/^[A-Za-z]{2,5}\d{3}[A-Za-z0-9]*\.\d+$/.test(text)) {
-        sections.add(RDSParser.cleanCode(text));
+      if (/^[A-Za-z]{2,5}\s*\d{3}[A-Za-z0-9]*\s*\.\s*\d+$/.test(text)) {
+        sections.add(RDSParser.normalizeSection(text));
       }
     });
 
@@ -825,48 +1082,63 @@
 
   /**
    * Get list of currently advised course sections and their time slots from #advSlip.
+   * Falls back to live document #advSlip if fetched docContext has an empty JS-populated slip.
    */
   function getAdvisedList(docContext = document) {
-    const root = docContext || document;
-    const advised = {
-      sections: new Set(),
-      courses: new Set(),
-      items: [], // Array of { fullCode, course, baseCourse, timeText }
-      timeSlots: []
+    const parseSlip = (root) => {
+      const result = {
+        sections: new Set(),
+        courses: new Set(),
+        items: [], // Array of { fullCode, course, baseCourse, timeText }
+        timeSlots: []
+      };
+
+      const slip = root && root.getElementById ? root.getElementById('advSlip') : null;
+      if (!slip) return result;
+
+      const rows = slip.querySelectorAll('tr');
+      rows.forEach(r => {
+        // Ignore outer layout wrapper rows that contain nested <tr> elements
+        if (r.querySelector('tr')) return;
+        const tds = r.querySelectorAll('td');
+        if (tds.length >= 2) {
+          const text = r.textContent || '';
+          // Match course code pattern including optional spaces e.g. CSE215.3, CSE 215.3, CSE499A.13
+          const matches = text.match(/([A-Za-z]{2,5}\s*\d{3}[A-Za-z0-9]*\s*\.\s*\d+)/g);
+          if (matches) {
+            let timeText = '';
+            if (tds.length >= 3) {
+              timeText = (tds[2].innerText || tds[2].textContent || '').trim();
+              if (timeText) result.timeSlots.push(timeText);
+            }
+            for (const rawMatch of matches) {
+              const fullCode = RDSParser.normalizeSection(rawMatch);
+              const course = RDSParser.getCourseOnly(fullCode);
+              const baseCourse = RDSParser.getBaseCourse(fullCode);
+              result.sections.add(fullCode);
+              result.courses.add(course);
+              result.items.push({
+                fullCode,
+                course,
+                baseCourse,
+                timeText
+              });
+            }
+          }
+        }
+      });
+
+      return result;
     };
 
-    const slip = root.getElementById('advSlip');
-    if (!slip) return advised;
-
-    const rows = slip.querySelectorAll('tr');
-    rows.forEach(r => {
-      const tds = r.querySelectorAll('td');
-      if (tds.length >= 2) {
-        const text = r.textContent || '';
-        // Match course code pattern e.g. CSE215.3, CSE499A.13, CSE215L.3
-        const m = text.match(/([A-Za-z]{2,5}\d{3}[A-Za-z0-9]*\.\d+)/);
-        if (m) {
-          const fullCode = RDSParser.cleanCode(m[1]);
-          const course = RDSParser.getCourseOnly(fullCode);
-          const baseCourse = RDSParser.getBaseCourse(fullCode);
-          let timeText = '';
-          if (tds.length >= 3) {
-            timeText = (tds[2].innerText || tds[2].textContent || '').trim();
-            if (timeText) advised.timeSlots.push(timeText);
-          }
-          advised.sections.add(fullCode);
-          advised.courses.add(course);
-          advised.items.push({
-            fullCode,
-            course,
-            baseCourse,
-            timeText
-          });
-        }
+    const primary = parseSlip(docContext || document);
+    if (docContext && docContext !== document && primary.sections.size === 0) {
+      const liveFallback = parseSlip(document);
+      if (liveFallback.sections.size > 0) {
+        return liveFallback;
       }
-    });
-
-    return advised;
+    }
+    return primary;
   }
 
   /**
@@ -997,6 +1269,22 @@
 
   async function startMonitoring(isResume = false) {
     if (isMonitoring) return true;
+
+    const targetsInput = document.getElementById('rds-targets-input');
+    if (!isResume && targetsInput && activeProfile) {
+      const cleaned = RDSParser.cleanCode(targetsInput.value);
+      targetsInput.value = cleaned;
+      if (cleaned !== (activeProfile.sections || '')) {
+        activeProfile.sections = cleaned;
+        const profiles = await RDSStorage.getProfiles();
+        const idx = profiles.findIndex(p => p.id === activeProfile.id);
+        if (idx !== -1) {
+          profiles[idx].sections = cleaned;
+          await RDSStorage.saveProfiles(profiles);
+        }
+      }
+    }
+
     refreshParsedGroups();
 
     if (parsedGroups.length === 0) {
@@ -1007,7 +1295,14 @@
     }
 
     // Acquire exclusive cross-tab leader lock so only one RDS tab monitors at a time
-    const gotLock = await acquireMonitorLock();
+    // Retry briefly when resuming across a full page reload in case the previous unload lock settles slowly
+    let gotLock = await acquireMonitorLock();
+    if (!gotLock && isResume) {
+      for (let attempt = 0; attempt < 3 && !gotLock; attempt++) {
+        await sleepMs(200);
+        gotLock = await acquireMonitorLock();
+      }
+    }
     if (!gotLock) {
       updateHUDStatus('Standby', 'Paused: Another tab is monitoring', 'paused');
       showHudNotice('danger', '🔒 Another RDS tab holds the active monitor lock. Only one tab runs at a time.');
@@ -1089,7 +1384,40 @@
     chrome.runtime.sendMessage({ action: 'UPDATE_BADGE', text: '', color: '' });
   }
 
+  function isClosedBannerPresent(docContext = document) {
+    const root = docContext || document;
+    return Array.from(root.querySelectorAll('*')).some(el =>
+      el.children.length === 0 && /advising time is over/i.test(el.textContent || '')
+    );
+  }
+
+  function hasCourseTableRows(docContext = document) {
+    const root = docContext || document;
+    return root.querySelectorAll("#courseList tr[id^='clist'], tr[id^='clist']").length > 0;
+  }
+
+  async function waitForAdvisingTableReady(timeoutMs = 8000) {
+    if (isClosedBannerPresent(document)) return { ready: false, closed: true };
+    if (hasCourseTableRows(document)) return { ready: true, closed: false };
+
+    updateHUDStatus('Loading', 'Waiting for course table...', 'running');
+    const startedAt = Date.now();
+    while (isMonitoring && (Date.now() - startedAt) < timeoutMs) {
+      await sleepMs(200);
+      if (!isMonitoring) return { ready: false, closed: false };
+      if (isClosedBannerPresent(document)) return { ready: false, closed: true };
+      if (hasCourseTableRows(document)) return { ready: true, closed: false };
+    }
+    return { ready: hasCourseTableRows(document), closed: isClosedBannerPresent(document) };
+  }
+
+  let warnedDynamicAjaxSwitch = false;
+
   async function runMonitorLoop() {
+    if (!isMonitoring) return;
+
+    // Wait for async/slow #courseList rendering after page load/reload before judging open/closed or rescheduling reload
+    await waitForAdvisingTableReady(8000);
     if (!isMonitoring) return;
 
     checkAdvisingWindowStatus();
@@ -1131,13 +1459,27 @@
               return;
             }
 
-            docContext = parsedDoc;
-
-            if (elapsed > SLOW_RESPONSE_MS) {
-              backoffFailures = Math.min(backoffFailures + 1, 6);
-              addLogEntry('ALERT', `Slow server response (${Math.round(elapsed)}ms); backing off (#${backoffFailures})`);
-            } else {
+            // If fetched HTML shell has 0 #courseList rows while the live page DOES have rows,
+            // the portal populates #courseList via AJAX after load — switch to Full Page Reload so seat updates are real!
+            if (!isClosedBannerPresent(parsedDoc) && !hasCourseTableRows(parsedDoc) && hasCourseTableRows(document)) {
+              settings.reloadMode = 'hard';
+              await RDSStorage.saveSettings({ reloadMode: 'hard' });
+              const btnReloadToggle = document.getElementById('rds-toggle-reloadmode');
+              if (btnReloadToggle) btnReloadToggle.classList.add('active');
+              if (!warnedDynamicAjaxSwitch) {
+                warnedDynamicAjaxSwitch = true;
+                addLogEntry('ALERT', 'Course table loads after page load — switched to Full Page Reload for live updates.');
+              }
               backoffFailures = 0;
+            } else {
+              docContext = parsedDoc;
+
+              if (elapsed > SLOW_RESPONSE_MS) {
+                backoffFailures = Math.min(backoffFailures + 1, 6);
+                addLogEntry('ALERT', `Slow server response (${Math.round(elapsed)}ms); backing off (#${backoffFailures})`);
+              } else {
+                backoffFailures = 0;
+              }
             }
           }
         } catch (syncErr) {
@@ -1163,52 +1505,114 @@
 
       const available = getAvailableSectionsOnPage(docContext);
       let advised = getAdvisedList(docContext);
+
+      // Track courses known to have labs across cycles so if a paired section vanishes when full,
+      // we still know the counterpart exists and refuse to grab half of a pair!
+      for (const sec of [...available, ...advised.sections]) {
+        const base = RDSParser.getBaseCourse(sec);
+        if (!base) continue;
+        if (RDSParser.isLabCourse(sec)) {
+          knownLabBaseCourses.add(base);
+        } else {
+          knownTheoryBaseCourses.add(base);
+        }
+      }
+
       const expandedGroups = RDSParser.expandAllGroups(parsedGroups, available);
 
+      // Clear stale highlight classes on live DOM for sections that vanished (became full) or are no longer open
+      if (docContext !== document) {
+        document.querySelectorAll('.rds-assistant-highlight-open').forEach((row) => {
+          const code = row.id ? row.id.replace(/^clist/, '') : '';
+          const liveDocRow = code ? docContext.getElementById(`clist${code}`) : null;
+          if (!liveDocRow) {
+            row.classList.remove('rds-assistant-highlight-open');
+          } else {
+            const tds = liveDocRow.getElementsByTagName('td');
+            const seatInfo = tds.length >= 2 ? RDSParser.parseSeats(tds[1].textContent || '') : { isOpen: false };
+            if (!seatInfo.isOpen) {
+              row.classList.remove('rds-assistant-highlight-open');
+            }
+          }
+        });
+      }
+
       let anyChange = false;
+      let notifyOnlyHit = null;
 
       for (let gIndex = 0; gIndex < expandedGroups.length; gIndex++) {
         if (!isMonitoring) break;
         const group = expandedGroups[gIndex];
-        const sections = group.expanded;
+        const targetEntries = group.targetEntries || [];
 
-        if (group.notFoundOnPage || sections.length === 0) {
-          updateGroupCardNotFound(gIndex);
-          continue;
-        }
-
-        // Derive currently held section directly from #advSlip every cycle (prevents priority downgrade across reloads)
-        const { heldSection, heldIndex } = RDSParser.getHeldSectionForGroup(sections, advised.sections);
+        // Always derive currently held section directly from #advSlip first (even if all sections vanished when full!)
+        let { heldSection, heldIndex } = RDSParser.getHeldSectionForGroup(group, advised.sections);
         group.saved = heldSection;
+
+        // If user already holds another section of the same course while autoUpgrade is OFF,
+        // treat the course as already taken & saved so we never re-take or overwrite it.
+        if (heldIndex === -1 && !settings.autoUpgrade) {
+          for (const target of group.targets) {
+            const rule = RDSParser.parseTargetRule(target);
+            if (!rule) continue;
+            const existing = Array.from(advised.sections).find(s => RDSParser.getCourseOnly(s) === rule.course);
+            if (existing) {
+              heldSection = existing;
+              heldIndex = 0;
+              group.saved = existing;
+              break;
+            }
+          }
+        }
 
         // If any section is held and upgrades are disabled (or non-priority single/course group is already satisfied, or top priority held)
         if (heldIndex !== -1 && (!settings.autoUpgrade || group.type !== 'priority' || heldIndex === 0)) {
           const heldData = getSectionRowData(heldSection, docContext);
           const heldSeatInfo = heldData
             ? RDSParser.parseSeats(heldData.seatText)
-            : { text: 'Enrolled', isOpen: false, valid: true };
+            : { text: 'Enrolled / Full', isOpen: false, valid: true };
           updateGroupCard(gIndex, heldSection, heldSeatInfo, true, heldSection);
+          continue;
+        }
+
+        // Flatten sections while stopping before any targetIndex >= heldIndex (prevents downgrades)
+        const candidateSections = [];
+        for (const entry of targetEntries) {
+          if (heldIndex !== -1 && entry.targetIndex >= heldIndex) {
+            break;
+          }
+          candidateSections.push(...entry.sections);
+        }
+
+        if (candidateSections.length === 0) {
+          // On RDS, full sections disappear from #courseList; keep watching every cycle!
+          for (const target of group.targets) {
+            for (const key of Object.keys(lastNotifyOnlyAlert)) {
+              if (RDSParser.matchesTargetRule(target, key.split(' + ')[0])) {
+                delete lastNotifyOnlyAlert[key];
+              }
+            }
+          }
+          updateGroupCardHiddenFull(gIndex);
           continue;
         }
 
         let foundAnyRow = false;
 
-        for (let sIndex = 0; sIndex < sections.length; sIndex++) {
+        for (let sIndex = 0; sIndex < candidateSections.length; sIndex++) {
           if (!isMonitoring) break;
-          const section = sections[sIndex];
-
-          // Never downgrade: once we reach or pass the currently held priority index, stop searching lower-priority sections
-          if (heldIndex !== -1 && sIndex >= heldIndex) {
-            const heldData = getSectionRowData(heldSection, docContext);
-            const heldSeatInfo = heldData
-              ? RDSParser.parseSeats(heldData.seatText)
-              : { text: 'Enrolled', isOpen: false, valid: true };
-            updateGroupCard(gIndex, heldSection, heldSeatInfo, true, heldSection);
-            break;
-          }
+          const section = candidateSections[sIndex];
 
           const data = getSectionRowData(section, docContext);
-          if (!data) continue;
+          if (!data) {
+            // Section is currently hidden/vanished from #courseList because it is full — clear notify cooldown & keep watching
+            for (const key of Object.keys(lastNotifyOnlyAlert)) {
+              if (key === section || key.startsWith(`${section} + `)) {
+                delete lastNotifyOnlyAlert[key];
+              }
+            }
+            continue;
+          }
           foundAnyRow = true;
 
           const seatInfo = RDSParser.parseSeats(data.seatText);
@@ -1226,18 +1630,35 @@
 
           // Check if primary seat is available
           if (!seatInfo.isOpen) {
+            for (const key of Object.keys(lastNotifyOnlyAlert)) {
+              if (key === section || key.startsWith(`${section} + `)) {
+                delete lastNotifyOnlyAlert[key];
+              }
+            }
             continue;
           }
 
           // Theory + Lab Co-requisite Pairing:
+          // Also detects when the counterpart vanished from #courseList because it is full!
           let pairedSection = null;
           let pairedData = null;
           let pairedSeatInfo = null;
 
           if (settings.autoPairLabs) {
             const isLab = RDSParser.isLabCourse(section);
+            const baseCourse = RDSParser.getBaseCourse(section);
             const counterpart = isLab ? RDSParser.getTheoryCourse(section) : RDSParser.getLabCourse(section);
-            if (available.includes(counterpart)) {
+            const counterpartCourse = RDSParser.getCourseOnly(counterpart);
+
+            const counterpartKnown =
+              available.includes(counterpart) ||
+              available.some(s => RDSParser.getCourseOnly(s) === counterpartCourse) ||
+              Array.from(advised.sections).some(s => RDSParser.getCourseOnly(s) === counterpartCourse) ||
+              (!isLab && knownLabBaseCourses.has(baseCourse)) ||
+              (isLab && knownTheoryBaseCourses.has(baseCourse)) ||
+              parsedGroups.some(g => g.targets.some(t => RDSParser.getCourseOnly(t) === counterpartCourse));
+
+            if (counterpartKnown) {
               pairedSection = counterpart;
               pairedData = getSectionRowData(pairedSection, docContext);
               if (pairedData) {
@@ -1248,8 +1669,8 @@
 
           if (pairedSection) {
             if (!pairedData || !pairedSeatInfo || !pairedSeatInfo.isOpen) {
-              const pairedStatus = pairedSeatInfo ? pairedSeatInfo.text : 'Unavailable';
-              console.log(`[RDS Assistant] ${section} is open (${seatInfo.text}) but paired co-requisite ${pairedSection} is FULL (${pairedStatus}). Skipping.`);
+              const pairedStatus = pairedSeatInfo ? pairedSeatInfo.text : 'Full / Hidden';
+              console.log(`[RDS Assistant] ${section} is open (${seatInfo.text}) but paired co-requisite ${pairedSection} is ${pairedStatus}. Skipping.`);
               continue;
             }
           }
@@ -1316,10 +1737,42 @@
 
           if (!isMonitoring) break;
 
-          // All checks passed! Attempt grab and verify in #advSlip
+          // Final guard: never click or save if the section (or its course when upgrade is off/satisfied) is already in #advSlip
+          const takenCheck = RDSParser.shouldSkipAlreadyTaken(section, group, advised.sections, settings.autoUpgrade);
+          if (takenCheck.skip) {
+            updateGroupCard(gIndex, takenCheck.heldSection || section, seatInfo, true, takenCheck.heldSection || section);
+            continue;
+          }
+
+          // All checks passed!
           const isUpgrade = Boolean(heldSection);
           const actionName = isUpgrade ? 'UPGRADE' : 'GRAB';
           const targetDisplay = pairedSection ? `${section} + ${pairedSection}` : section;
+
+          // Alert-Only Mode (autoGrab === false): notify + sound only, never click or save
+          if (settings.autoGrab === false) {
+            if (data && data.row) data.row.classList.add('rds-assistant-highlight-open');
+            if (pairedData && pairedData.row) pairedData.row.classList.add('rds-assistant-highlight-open');
+
+            if (settings.soundEnabled) RDSAudio.playAlert(settings.soundVolume);
+
+            const now = Date.now();
+            const prev = lastNotifyOnlyAlert[targetDisplay];
+            const shouldNotify = !prev || prev.available !== seatInfo.available || (now - prev.ts >= 30000);
+            if (shouldNotify) {
+              lastNotifyOnlyAlert[targetDisplay] = { available: seatInfo.available, ts: now };
+              addLogEntry('ALERT', `${targetDisplay} OPEN (${seatInfo.text}) — Notify-only mode (auto-grab off)`);
+              notifyExtension(
+                `Seat Open: ${targetDisplay}`,
+                `${targetDisplay} has ${seatInfo.available} seat(s) open (${seatInfo.text}). Auto-grab is OFF.`
+              );
+            }
+
+            if (!notifyOnlyHit) {
+              notifyOnlyHit = `${targetDisplay} (${seatInfo.text})`;
+            }
+            continue;
+          }
 
           console.log(`[RDS Assistant] Attempting ${actionName}: ${targetDisplay}`);
           if (settings.soundEnabled) RDSAudio.playAlert(settings.soundVolume);
@@ -1342,9 +1795,18 @@
               advised = getAdvisedList(grabResult.verifiedDoc || docContext);
             }
             updateGroupCard(gIndex, section, seatInfo, true, section);
-            addLogEntry(isUpgrade ? 'UPGRADE' : 'SAVED', `${targetDisplay} (${seatInfo.text}) verified in #advSlip!`);
-            if (settings.soundEnabled) RDSAudio.playSuccess(settings.soundVolume);
-            notifyExtension(`Course ${actionName}`, `Verified & secured ${targetDisplay}!`);
+            if (!grabResult.alreadyAdvised) {
+              addLogEntry(isUpgrade ? 'UPGRADE' : 'SAVED', `${targetDisplay} (${seatInfo.text}) verified in #advSlip!`);
+              if (settings.soundEnabled) RDSAudio.playSuccess(settings.soundVolume);
+              notifyExtension(`Course ${actionName}`, `Verified & secured ${targetDisplay}!`);
+              if (grabResult.saved) {
+                await stopMonitoring({
+                  userStopped: true,
+                  reason: `Saved ${targetDisplay} — monitoring stopped`
+                });
+                return;
+              }
+            }
             break;
           } else {
             addLogEntry('ERROR', `Save failed for ${targetDisplay}: ${grabResult.reason}`);
@@ -1354,17 +1816,18 @@
         }
 
         if (!foundAnyRow && heldIndex === -1) {
-          updateGroupCardNotFound(gIndex);
-        } else if (heldIndex !== -1 && sections.indexOf(heldSection) >= 0) {
-          // Ensure held backup section remains clearly indicated if higher-priority sections were full
+          updateGroupCardHiddenFull(gIndex);
+        } else if (heldIndex !== -1) {
+          // Ensure held backup section remains clearly indicated if higher-priority sections vanished/were full
           const heldData = getSectionRowData(heldSection, docContext);
-          if (heldData) {
-            updateGroupCard(gIndex, heldSection, RDSParser.parseSeats(heldData.seatText), true, heldSection);
-          }
+          const heldSeatInfo = heldData
+            ? RDSParser.parseSeats(heldData.seatText)
+            : { text: 'Enrolled / Full', isOpen: false, valid: true };
+          updateGroupCard(gIndex, heldSection, heldSeatInfo, true, heldSection);
         }
       }
 
-      if (anyChange) {
+      if (anyChange && settings.autoGrab !== false) {
         updateHUDStatus('Running', 'Monitoring sections...', 'running');
       }
 
@@ -1384,10 +1847,12 @@
 
     if (backoffFailures > 0) {
       updateHUDStatus('Backoff', `Backoff #${backoffFailures} — retry in ${delaySec}s`, 'grabbing');
+    } else if (notifyOnlyHit) {
+      updateHUDStatus('Open', `OPEN: ${notifyOnlyHit} — Notify Only`, 'grabbing');
     } else if (settings.reloadMode === 'hard') {
       updateHUDStatus('Running', `Reloading page in ${delaySec}s...`, 'running');
     } else {
-      updateHUDStatus('Running', 'Monitoring sections...', 'running');
+      updateHUDStatus('Running', settings.autoGrab === false ? 'Monitoring (Notify Only)...' : 'Monitoring sections...', 'running');
     }
 
     if (settings.reloadMode === 'hard') {
@@ -1439,8 +1904,17 @@
    * the section actually appears in #advSlip on a fresh server fetch (with bounded retry).
    */
   async function grabSeatAndSave(section, data, isUpgrade, pairedSection = null, pairedData = null) {
-    const normPrimary = RDSParser.cleanCode(section);
-    const normPaired = pairedSection ? RDSParser.cleanCode(pairedSection) : null;
+    const normPrimary = RDSParser.normalizeSection(section);
+    const normPaired = pairedSection ? RDSParser.normalizeSection(pairedSection) : null;
+
+    // Safety guard: check live #advSlip so we never re-take & re-save an already-enrolled section
+    const currentLiveAdvised = getAdvisedList(document);
+    if (
+      currentLiveAdvised.sections.has(normPrimary) &&
+      (!normPaired || currentLiveAdvised.sections.has(normPaired))
+    ) {
+      return { success: true, verifiedDoc: document, advised: currentLiveAdvised, alreadyAdvised: true };
+    }
 
     let failureAlert = null;
     let successAlert = null;
@@ -1498,7 +1972,7 @@
         const liveAdvised = getAdvisedList(document);
         const hasBoth = liveAdvised.sections.has(normPrimary) && (!normPaired || liveAdvised.sections.has(normPaired));
         return hasBoth
-          ? { success: true, verifiedDoc: document, advised: liveAdvised }
+          ? { success: true, verifiedDoc: document, advised: liveAdvised, saved: false }
           : { success: false, reason: 'Section not found in live #advSlip (auto-save off)' };
       }
 
@@ -1552,7 +2026,16 @@
               const hasPaired = !normPaired || verifyAdvised.sections.has(normPaired);
 
               if (hasPrimary && hasPaired) {
-                return { success: true, verifiedDoc: verifyDoc, advised: verifyAdvised };
+                return { success: true, verifiedDoc: verifyDoc, advised: verifyAdvised, saved: true };
+              }
+
+              // Fallback: if RDS loads #advSlip via client-side XHR (so fetch DOM has empty #advSlip),
+              // confirm in live DOM #advSlip when a success alert was observed or after settle.
+              if (verifyAdvised.sections.size === 0) {
+                const liveCheck = getAdvisedList(document);
+                if (liveCheck.sections.has(normPrimary) && (!normPaired || liveCheck.sections.has(normPaired))) {
+                  return { success: true, verifiedDoc: document, advised: liveCheck, saved: true };
+                }
               }
             }
           } catch (verifyErr) {
@@ -1666,11 +2149,15 @@
     }
   }
 
-  function updateGroupCardNotFound(gIdx) {
+  function updateGroupCardHiddenFull(gIdx) {
     const pill = document.getElementById(`rds-seat-pill-${gIdx}`);
     if (!pill) return;
-    pill.className = 'rds-hud-seat-pill notfound';
-    pill.textContent = 'Not found on page';
+    pill.className = 'rds-hud-seat-pill full';
+    pill.textContent = 'FULL / Watching';
+  }
+
+  function updateGroupCardNotFound(gIdx) {
+    updateGroupCardHiddenFull(gIdx);
   }
 
   function updateTargetCard(section, seatInfo, isSaved) {
@@ -1725,22 +2212,72 @@
   }
 
   function handleRuntimeMessage(request, sender, sendResponse) {
+    const onAdvisingPage = currentPageType === 'advising' ||
+      Boolean(document.getElementById('advSlip') || document.getElementById('courseList') || window.location.pathname.toLowerCase().includes('/advising'));
+    const reportedPageType = onAdvisingPage ? 'advising' : currentPageType;
+
+    if (onAdvisingPage && !document.getElementById('rds-hud-container') && document.body) {
+      setupFloatingHUD();
+      setupBridgeListener();
+      checkBridgeConnection();
+    }
+
     if (request.action === 'GET_STATUS') {
       sendResponse({
         isMonitoring,
         settings,
         activeProfile,
-        windowOpen: isAdvisingOpen()
+        windowOpen: onAdvisingPage ? isAdvisingOpen() : false,
+        pageType: reportedPageType,
+        isAdvisingPage: onAdvisingPage
       });
     } else if (request.action === 'TOGGLE_MONITOR') {
       if (isMonitoring) {
-        stopMonitoring().then(() => sendResponse({ isMonitoring: false }));
+        stopMonitoring().then(() => sendResponse({ isMonitoring: false, pageType: reportedPageType }));
+      } else if (!onAdvisingPage) {
+        sendResponse({ isMonitoring: false, requiresAdvisingPage: true, pageType: reportedPageType });
       } else {
-        startMonitoring().then((started) => sendResponse({ isMonitoring: Boolean(started) }));
+        startMonitoring().then((started) => sendResponse({ isMonitoring: Boolean(started), pageType: reportedPageType }));
       }
       return true;
     }
     return true;
+  }
+
+  // Register lifecycle, storage sync & popup listeners immediately so messages work even before async init finishes
+  window.addEventListener('pagehide', releaseMonitorLock);
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== 'local') return;
+      if (changes.rds_settings && changes.rds_settings.newValue) {
+        settings = { ...settings, ...changes.rds_settings.newValue };
+        const slider = document.getElementById('rds-interval-slider');
+        if (slider && changes.rds_settings.newValue.interval !== undefined) {
+          slider.value = settings.interval;
+          if (slider.previousElementSibling) {
+            slider.previousElementSibling.textContent = `${settings.interval}s`;
+          }
+        }
+        const reloadToggle = document.getElementById('rds-toggle-reloadmode');
+        if (reloadToggle) {
+          reloadToggle.classList.toggle('active', settings.reloadMode === 'hard');
+        }
+      }
+      if (changes.rds_profiles || changes.rds_active_profile_id) {
+        RDSStorage.getActiveProfile().then((prof) => {
+          if (!prof) return;
+          activeProfile = prof;
+          const targetsInput = document.getElementById('rds-targets-input');
+          if (targetsInput && document.activeElement !== targetsInput) {
+            targetsInput.value = prof.sections || '';
+            refreshParsedGroups();
+          }
+        }).catch(() => {});
+      }
+    });
+  }
+  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
+    chrome.runtime.onMessage.addListener(handleRuntimeMessage);
   }
 
   // Run on DOM ready
