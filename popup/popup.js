@@ -299,17 +299,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       <div class="log-item">
         <span class="log-time">${l.timestamp}</span>
         <span class="log-act ${l.action}">${l.action}:</span>
-        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHTML(l.details)}</span>
+        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${RDSDom.escapeHTML(l.details)}</span>
       </div>
     `).join('');
-  }
-
-  function escapeHTML(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
   }
 });
 

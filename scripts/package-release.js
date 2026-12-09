@@ -36,6 +36,7 @@ if (fs.existsSync(latestZip)) fs.unlinkSync(latestZip);
 
 const distEntries = [
   'manifest.json',
+  'theme.css',
   'README.md',
   'SHARE_GUIDE.md',
   'for_friends',

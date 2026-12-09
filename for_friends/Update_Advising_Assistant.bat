@@ -50,7 +50,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "Expand-Archive -LiteralPath $zip -DestinationPath $extract -Force;" ^
   "$src = Join-Path $extract 'nsu-advising-assistant-main';" ^
   "if (-not (Test-Path -LiteralPath (Join-Path $src 'manifest.json'))) { throw 'Could not locate manifest.json in archive.' };" ^
-  "$items = @('manifest.json','README.md','SHARE_GUIDE.md','for_friends','update.sh','background','content','icons','options','popup','utils');" ^
+  "$items = @('manifest.json','theme.css','README.md','SHARE_GUIDE.md','for_friends','update.sh','background','content','icons','options','popup','utils');" ^
   "foreach ($item in $items) { $p = Join-Path $src $item; if (Test-Path -LiteralPath $p) { Copy-Item -Path $p -Destination $env:NSU_TARGET -Recurse -Force } };" ^
   "foreach ($bat in @('Update_Advising_Assistant.bat','AutoSync_Advising_Assistant.bat')) { $bp = Join-Path $src ('for_friends\' + $bat); if (Test-Path -LiteralPath $bp) { Copy-Item -Path $bp -Destination $env:NSU_TARGET -Force } };" ^
   "try { $r = Invoke-RestMethod -Uri 'https://api.github.com/repos/tzrahiq/nsu-advising-assistant/commits/main' -Headers @{'User-Agent'='NSUUpdater'} -TimeoutSec 10; Set-Content -LiteralPath (Join-Path $env:NSU_TARGET '.last_commit') -Value $r.sha -Force } catch {};" ^

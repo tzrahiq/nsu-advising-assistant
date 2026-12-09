@@ -1,4 +1,5 @@
 const assert = require('assert');
+const RDSDom = require('./utils/dom.js');
 const RDSParser = require('./utils/parser.js');
 const RDSFinals = require('./utils/finals.js');
 const RDSStorage = require('./utils/storage.js');
@@ -511,6 +512,12 @@ assert.strictEqual(finalsConflictRes.conflictingWith, 'EEE141.2');
     RDSStorage.shouldAttemptAutoFill({ studentId: '2512833', password: '' }, false),
     true,
     'Real studentId should auto-fill Step 1 even without saved password'
+  );
+
+  assert.strictEqual(
+    RDSDom.escapeHTML(`<script>"hello" & 'world'</script>`),
+    '&lt;script&gt;&quot;hello&quot; &amp; &#39;world&#39;&lt;/script&gt;',
+    'RDSDom.escapeHTML should escape HTML special characters'
   );
 
   console.log('All RDSParser, Storage & Updater unit tests PASSED successfully!');

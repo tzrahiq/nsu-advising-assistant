@@ -51,13 +51,14 @@
         "https://advising.northsouth.edu/*"
       ],
       "js": [
+        "utils/dom.js",
         "utils/parser.js",
         "utils/finals.js",
         "utils/storage.js",
         "content/audio-synth.js",
         "content/content.js"
       ],
-      "css": ["content/content.css"],
+      "css": ["theme.css", "content/content.css"],
       "run_at": "document_idle"
     }
   ],

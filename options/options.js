@@ -135,8 +135,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       card.innerHTML = `
         <div class="profile-card-top">
           <div class="profile-name-id">
-            <strong style="color: #f8fafc; font-size: 13.5px;">${escapeHTML(profile.name || 'Student')}</strong>
-            <span style="color: #94a3b8; font-size: 12px;">ID: ${escapeHTML(profile.studentId || 'Not Set')}</span>
+            <strong style="color: #f8fafc; font-size: 13.5px;">${RDSDom.escapeHTML(profile.name || 'Student')}</strong>
+            <span style="color: #94a3b8; font-size: 12px;">ID: ${RDSDom.escapeHTML(profile.studentId || 'Not Set')}</span>
             ${isActive ? '<span class="profile-active-tag">Active Account</span>' : ''}
           </div>
           <div style="display: flex; gap: 6px;">
@@ -148,21 +148,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="profile-inputs-grid">
           <div>
             <label class="profile-field-label">Profile Label</label>
-            <input type="text" class="input-text profile-name-input" data-index="${index}" value="${escapeHTML(profile.name || '')}" placeholder="e.g. My Account">
+            <input type="text" class="input-text profile-name-input" data-index="${index}" value="${RDSDom.escapeHTML(profile.name || '')}" placeholder="e.g. My Account">
           </div>
           <div>
             <label class="profile-field-label">Student ID</label>
-            <input type="text" class="input-text profile-id-input" data-index="${index}" value="${escapeHTML(profile.studentId || '')}" placeholder="e.g. 2110000">
+            <input type="text" class="input-text profile-id-input" data-index="${index}" value="${RDSDom.escapeHTML(profile.studentId || '')}" placeholder="e.g. 2110000">
           </div>
           <div>
             <label class="profile-field-label">Password (Optional Autofill)</label>
-            <input type="password" class="input-text profile-pass-input" data-index="${index}" value="${escapeHTML(profile.password || '')}" placeholder="RDS Portal Password">
+            <input type="password" class="input-text profile-pass-input" data-index="${index}" value="${RDSDom.escapeHTML(profile.password || '')}" placeholder="RDS Portal Password">
           </div>
         </div>
 
         <div>
           <label class="profile-field-label">Target Sections & Priorities</label>
-          <input type="text" class="input-text profile-sections-input" data-index="${index}" value="${escapeHTML(profile.sections || '')}" placeholder="e.g. CSE499A.13, CSE332.2 > CSE332.23, EEE154">
+          <input type="text" class="input-text profile-sections-input" data-index="${index}" value="${RDSDom.escapeHTML(profile.sections || '')}" placeholder="e.g. CSE499A.13, CSE332.2 > CSE332.23, EEE154">
         </div>
       `;
 
@@ -335,7 +335,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       tr.innerHTML = `
         <td style="color: #94a3b8;">${l.timestamp}</td>
         <td><strong style="color: ${getActionColor(l.action)}">${l.action}</strong></td>
-        <td>${escapeHTML(l.details || l.section || '')}</td>
+        <td>${RDSDom.escapeHTML(l.details || l.section || '')}</td>
       `;
       logsTableBody.appendChild(tr);
     });
@@ -433,14 +433,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  }
-
-  function escapeHTML(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
   }
 
   // Initialize

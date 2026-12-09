@@ -60,7 +60,7 @@ if not exist "%EXTRACT_DIR%\nsu-advising-assistant-main\manifest.json" (
 )
 
 if not exist "%TARGET_DIR%" mkdir "%TARGET_DIR%"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$src = Join-Path $env:NSU_EXTRACT 'nsu-advising-assistant-main'; $items = @('manifest.json','README.md','SHARE_GUIDE.md','for_friends','update.sh','background','content','icons','options','popup','utils'); foreach ($item in $items) { $p = Join-Path $src $item; if (Test-Path -LiteralPath $p) { Copy-Item -Path $p -Destination $env:NSU_TARGET -Recurse -Force } }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$src = Join-Path $env:NSU_EXTRACT 'nsu-advising-assistant-main'; $items = @('manifest.json','theme.css','README.md','SHARE_GUIDE.md','for_friends','update.sh','background','content','icons','options','popup','utils'); foreach ($item in $items) { $p = Join-Path $src $item; if (Test-Path -LiteralPath $p) { Copy-Item -Path $p -Destination $env:NSU_TARGET -Recurse -Force } }"
 if %ERRORLEVEL% neq 0 (
     echo.
     echo [ERROR] Failed to copy extension files to %TARGET_DIR%!

@@ -35,6 +35,14 @@
   const SESSION_REDIRECT_KEY = 'rds_assistant_redirected_advising';
   const SLOW_RESPONSE_MS = 4000;
 
+  const SEL_USERNAME = "#UserName, input[name='UserName'], input[name='username']";
+  const SEL_PASSWORD = "#password, #Password, input[type='password'], input[name='Password'], input[name='password']";
+  const SEL_CAPTCHA_WIDGET = ".cf-turnstile, [data-sitekey], [name='cf-turnstile-response'], input[name='captcha']";
+  const SEL_TURNSTILE_WIDGET = '.cf-turnstile, [data-sitekey], iframe[src*="challenges.cloudflare.com"]';
+  const SEL_TURNSTILE_RESPONSE = 'input[name="cf-turnstile-response"], textarea[name="cf-turnstile-response"], input[name="g-recaptcha-response"]';
+  const SEL_LOGOUT = "a[href*='logout' i], form[action*='logout' i], a[href*='signout' i], a[href*='logoff' i]";
+  const SEL_LOGIN_MARKUP = `${SEL_USERNAME}, ${SEL_PASSWORD}, ${SEL_CAPTCHA_WIDGET}`;
+
   function isElementVisible(el) {
     if (!el) return false;
     if (el.tagName === 'INPUT' && String(el.type).toLowerCase() === 'hidden') return false;
@@ -96,10 +104,10 @@
     }
 
     const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
-    const userField = getVisibleField("#UserName, input[name='UserName'], input[name='username']");
-    const passField = getVisibleField("#password, #Password, input[type='password'], input[name='Password'], input[name='password']");
-    const turnstileElem = document.querySelector('.cf-turnstile, [data-sitekey], [name="cf-turnstile-response"], input[name="captcha"]');
-    const hasLogout = Boolean(document.querySelector("a[href*='logout' i], form[action*='logout' i], a[href*='signout' i], a[href*='logoff' i]"));
+    const userField = getVisibleField(SEL_USERNAME);
+    const passField = getVisibleField(SEL_PASSWORD);
+    const turnstileElem = document.querySelector(SEL_CAPTCHA_WIDGET);
+    const hasLogout = Boolean(document.querySelector(SEL_LOGOUT));
     const hasAdvisingDom = Boolean(document.getElementById('advSlip') || document.getElementById('courseList'));
     const isCloudflareChallenge = !hasAdvisingDom && !hasLogout && !userField && !passField && Boolean(
       document.title === 'Just a moment...' ||
@@ -185,9 +193,7 @@
     }
 
     if (doc) {
-      const hasLoginForm = Boolean(doc.querySelector(
-        "#UserName, input[name='UserName'], input[name='username'], input[type='password'], input[name='Password'], .cf-turnstile, [name='cf-turnstile-response']"
-      ));
+      const hasLoginForm = Boolean(doc.querySelector(SEL_LOGIN_MARKUP));
       const hasAdvisingContent = Boolean(doc.getElementById('advSlip') || doc.getElementById('courseList'));
       if (hasLoginForm && !hasAdvisingContent) {
         return true;
@@ -306,9 +312,9 @@
   }
 
   function setupLoginHelper() {
-    const userField = getVisibleField("#UserName, input[name='UserName'], input[name='username']");
-    const passField = getVisibleField("#password, #Password, input[type='password'], input[name='Password'], input[name='password']");
-    const turnstileElem = document.querySelector('.cf-turnstile, [data-sitekey], [name="cf-turnstile-response"], input[name="captcha"]');
+    const userField = getVisibleField(SEL_USERNAME);
+    const passField = getVisibleField(SEL_PASSWORD);
+    const turnstileElem = document.querySelector(SEL_CAPTCHA_WIDGET);
 
     if (!userField && !passField && !turnstileElem) return;
 
@@ -340,7 +346,7 @@
     const profileName = activeProfile ? (activeProfile.name || activeProfile.studentId) : 'No Profile';
     bar.innerHTML = `
       <div style="display:flex;align-items:center;gap:8px">
-        <span>⚡ <strong>RDS Assistant:</strong> Profile <em>${escapeHTML(profileName)}</em></span>
+        <span>⚡ <strong>RDS Assistant:</strong> Profile <em>${RDSDom.escapeHTML(profileName)}</em></span>
         <span id="rds-login-status-text" style="color:#94a3b8;font-size:11px;">(Ready)</span>
       </div>
       <button type="button" id="rds-quick-fill-btn" style="
@@ -389,7 +395,7 @@
       let handled = false;
       const step2Observer = new MutationObserver(() => {
         if (handled) return;
-        const dynamicPass = getVisibleField("#password, #Password, input[type='password'], input[name='Password'], input[name='password']");
+        const dynamicPass = getVisibleField(SEL_PASSWORD);
         if (dynamicPass) {
           handled = true;
           step2Observer.disconnect();
@@ -411,8 +417,8 @@
         cleanupActiveWatchers = null;
       }
 
-      const user = getVisibleField("#UserName, input[name='UserName'], input[name='username']");
-      const pass = getVisibleField("#password, #Password, input[type='password'], input[name='Password'], input[name='password']");
+      const user = getVisibleField(SEL_USERNAME);
+      const pass = getVisibleField(SEL_PASSWORD);
       const activeForm = (pass && pass.closest('form')) ||
                          (user && user.closest('form')) ||
                          formContainer ||
@@ -428,7 +434,7 @@
 
       // Step 1: Username-only step (unless a Turnstile/CAPTCHA widget also shares Step 1)
       if (user && !pass) {
-        const step1Challenge = document.querySelector('.cf-turnstile, [data-sitekey], [name="cf-turnstile-response"], input[name="captcha"]');
+        const step1Challenge = document.querySelector(SEL_CAPTCHA_WIDGET);
         if (step1Challenge) {
           watchTurnstileAndCaptcha(activeForm, null, 'username', isManual);
           return;
@@ -469,7 +475,7 @@
 
       function triggerSubmit(reason) {
         if (isSubmitted) return;
-        const currentPass = getVisibleField("#password, #Password, input[type='password'], input[name='Password'], input[name='password']") || passInput;
+        const currentPass = getVisibleField(SEL_PASSWORD) || passInput;
         if (currentPass && !currentPass.value) {
           setLoginStatus('Verified — enter password to login', '#fbbf24');
           currentPass.focus();
@@ -491,7 +497,7 @@
 
       function checkTurnstileReady() {
         const turnstileInput = Array.from(
-          document.querySelectorAll('input[name="cf-turnstile-response"], textarea[name="cf-turnstile-response"], input[name="g-recaptcha-response"]')
+          document.querySelectorAll(SEL_TURNSTILE_RESPONSE)
         ).find((el) => el.value && el.value.trim().length > 10);
         if (turnstileInput) {
           if (isManual || settings.autoSubmitCaptcha) {
@@ -521,9 +527,9 @@
         }
 
         // Detect if Turnstile widget is rendering
-        const widget = document.querySelector('.cf-turnstile, [data-sitekey], iframe[src*="challenges.cloudflare.com"]');
+        const widget = document.querySelector(SEL_TURNSTILE_WIDGET);
         if (widget && !isSubmitted && pollCount % 4 === 0) {
-          const currentPass = getVisibleField("#password, #Password, input[type='password'], input[name='Password'], input[name='password']") || passInput;
+          const currentPass = getVisibleField(SEL_PASSWORD) || passInput;
           if (currentPass && !currentPass.value) {
             setLoginStatus('Enter password & complete verification', '#fbbf24');
           } else {
@@ -702,7 +708,7 @@
     if (info && info.updateAvailable && info.latestVersion) {
       banner.style.display = 'flex';
       banner.innerHTML = `
-        <span>⬆️ Update <strong>v${escapeHTML(info.latestVersion)}</strong> available</span>
+        <span>⬆️ Update <strong>v${RDSDom.escapeHTML(info.latestVersion)}</strong> available</span>
         <span style="display:flex;gap:8px;align-items:center;">
           <a href="#" id="rds-hud-download-update" style="color:inherit;text-decoration:underline;">Get ZIP</a>
           <a href="#" id="rds-hud-reload-ext" style="color:#38bdf8;text-decoration:underline;">🔄 Reload</a>
@@ -2175,7 +2181,7 @@
       <div class="rds-hud-log-entry">
         <span class="rds-hud-log-time">${l.timestamp}</span>
         <span class="rds-hud-log-action ${l.action}">${l.action}:</span>
-        <span>${escapeHTML(l.details)}</span>
+        <span>${RDSDom.escapeHTML(l.details)}</span>
       </div>
     `).join('');
   }
@@ -2188,14 +2194,6 @@
         message
       });
     }
-  }
-
-  function escapeHTML(str) {
-    return String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
   }
 
   function handleRuntimeMessage(request, sender, sendResponse) {
