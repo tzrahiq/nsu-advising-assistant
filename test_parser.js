@@ -1,9 +1,12 @@
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const RDSDom = require('./utils/dom.js');
 const RDSParser = require('./utils/parser.js');
 const RDSFinals = require('./utils/finals.js');
 const RDSStorage = require('./utils/storage.js');
 const RDSUpdater = require('./utils/updater.js');
+const RDSDecision = require('./utils/decision.js');
 
 console.log('Testing RDSParser...');
 
@@ -520,6 +523,182 @@ assert.strictEqual(finalsConflictRes.conflictingWith, 'EEE141.2');
     'RDSDom.escapeHTML should escape HTML special characters'
   );
 
-  console.log('All RDSParser, Storage & Updater unit tests PASSED successfully!');
+  // 22. Fixture-based HTML Table Extraction Test (getAvailableSectionsOnPage equivalent)
+  const fixtureHtml = fs.readFileSync(path.join(__dirname, 'fixtures', 'advising_sample.html'), 'utf8');
+  const parsedCourseTable = RDSDecision.getAvailableSectionsFromHtml(fixtureHtml);
+  assert.deepStrictEqual(
+    parsedCourseTable.sections,
+    ['CSE332.2', 'CSE332.12', 'CSE215.1', 'CSE215L.1', 'EEE154.2', 'EEE154.5', 'CSE499A.13'],
+    'Fixture course table should extract normalized offered sections accurately'
+  );
+  assert.strictEqual(parsedCourseTable.rowsBySection['CSE332.2'].seatText, '24(25)');
+  assert.strictEqual(parsedCourseTable.rowsBySection['CSE215L.1'].timeText, 'RA 11:20 AM - 12:50 PM');
+
+  const parsedFixtureSlip = RDSDecision.parseAdvisedSlipFromHtml(fixtureHtml);
+  assert.ok(parsedFixtureSlip.sections.has('CSE332.23'));
+  assert.ok(parsedFixtureSlip.sections.has('ENG103.5'));
+  assert.strictEqual(parsedFixtureSlip.items.length, 2);
+
+  // 23. Decision Engine: Priority Chain Upgrade vs Hold vs Same-Course Swap Conflict Ignoring
+  const priorityChain = RDSParser.expandAllGroups(
+    RDSParser.parseSectionGroups('CSE332.2 > CSE332.23 > CSE332.12'),
+    parsedCourseTable.sections
+  )[0];
+
+  // Holding .23 while .2 is open -> upgrades to .2 (even if .2 shares slot with held .23!)
+  const swapSameTimeRows = {
+    ...parsedCourseTable.rowsBySection,
+    'CSE332.2': { seatText: '24(25)', timeText: 'ST 09:40 AM - 11:10 AM' }
+  };
+  const upgradeDecision = RDSDecision.evaluateGroupDecision({
+    group: priorityChain,
+    available: parsedCourseTable.sections,
+    advised: parsedFixtureSlip,
+    rowsBySection: swapSameTimeRows,
+    settings: { autoGrab: true, autoSave: true, autoUpgrade: true, autoPairLabs: false, blockSameDayFinals: false }
+  });
+  assert.strictEqual(upgradeDecision.action, 'upgrade', 'Holding .23 while .2 is open must upgrade');
+  assert.strictEqual(upgradeDecision.section, 'CSE332.2');
+  assert.strictEqual(upgradeDecision.heldSection, 'CSE332.23');
+
+  // Holding top priority .2 while .12 is open -> must hold (never downgrade)
+  const holdTopAdvised = {
+    sections: new Set(['CSE332.2']),
+    items: [{ fullCode: 'CSE332.2', course: 'CSE332', baseCourse: 'CSE332', timeText: 'MW 11:20 AM - 12:50 PM' }]
+  };
+  const holdDecision = RDSDecision.evaluateGroupDecision({
+    group: priorityChain,
+    available: parsedCourseTable.sections,
+    advised: holdTopAdvised,
+    rowsBySection: { 'CSE332.12': { seatText: '20(25)', timeText: 'ST 01:00 PM - 02:30 PM' } },
+    settings: { autoGrab: true, autoSave: true, autoUpgrade: true }
+  });
+  assert.strictEqual(holdDecision.action, 'hold');
+  assert.strictEqual(holdDecision.heldSection, 'CSE332.2');
+
+  // 24. Decision Engine: Exclusion Rules
+  const exclAvailable = ['EEE154.2', 'EEE154.5', 'EEE154.7'];
+  const exclGroup = RDSParser.expandAllGroups(
+    RDSParser.parseSectionGroups('EEE154 except 2,5'),
+    exclAvailable
+  )[0];
+  const exclDecision = RDSDecision.evaluateGroupDecision({
+    group: exclGroup,
+    available: exclAvailable,
+    advised: { sections: new Set(), items: [] },
+    rowsBySection: {
+      'EEE154.2': { seatText: '10(25)', timeText: 'ST 08:00 AM - 09:30 AM' },
+      'EEE154.5': { seatText: '10(25)', timeText: 'MW 09:40 AM - 11:10 AM' },
+      'EEE154.7': { seatText: '22(25)', timeText: 'RA 01:00 PM - 02:30 PM' }
+    },
+    settings: { autoGrab: true, autoSave: true, autoPairLabs: false }
+  });
+  assert.strictEqual(exclDecision.action, 'grab');
+  assert.strictEqual(exclDecision.section, 'EEE154.7', 'Excluded sections .2 and .5 must be skipped even when open');
+
+  // 25. Decision Engine: Theory + Lab Atomic Pairing
+  const labPairGroup = RDSParser.expandAllGroups(
+    RDSParser.parseSectionGroups('CSE215.1'),
+    parsedCourseTable.sections
+  )[0];
+  const pairedGrab = RDSDecision.evaluateGroupDecision({
+    group: labPairGroup,
+    available: parsedCourseTable.sections,
+    advised: { sections: new Set(), items: [] },
+    rowsBySection: parsedCourseTable.rowsBySection,
+    settings: { autoGrab: true, autoSave: true, autoPairLabs: true },
+    knownLabBaseCourses: new Set(['CSE215'])
+  });
+  assert.strictEqual(pairedGrab.action, 'grab');
+  assert.strictEqual(pairedGrab.section, 'CSE215.1');
+  assert.strictEqual(pairedGrab.pairedSection, 'CSE215L.1');
+
+  const pairedFullDecision = RDSDecision.evaluateGroupDecision({
+    group: labPairGroup,
+    available: ['CSE215.1'], // lab vanished/full
+    advised: { sections: new Set(), items: [] },
+    rowsBySection: { 'CSE215.1': { seatText: '20(25)', timeText: 'MW 08:00 AM - 09:30 AM' } },
+    settings: { autoGrab: true, autoSave: true, autoPairLabs: true },
+    knownLabBaseCourses: new Set(['CSE215'])
+  });
+  assert.strictEqual(pairedFullDecision.action, 'wait', 'Theory alone must NOT grab if paired lab is full/hidden');
+  assert.ok(pairedFullDecision.events.some(e => e.type === 'paired_unavailable' && e.pairedSection === 'CSE215L.1'));
+
+  // 26. Decision Engine: Time Conflict & Finals-Day Conflict
+  const eeeGroup = RDSParser.expandAllGroups(
+    RDSParser.parseSectionGroups('EEE154.2'),
+    parsedCourseTable.sections
+  )[0];
+  const clashDecision = RDSDecision.evaluateGroupDecision({
+    group: eeeGroup,
+    available: parsedCourseTable.sections,
+    advised: parsedFixtureSlip, // ENG103.5 is RA 08:00 AM - 09:30 AM
+    rowsBySection: parsedCourseTable.rowsBySection, // EEE154.2 is RA 08:00 AM - 09:30 AM
+    settings: { autoGrab: true, autoSave: true, autoPairLabs: false }
+  });
+  assert.strictEqual(clashDecision.action, 'wait');
+  assert.ok(clashDecision.events.some(e => e.type === 'clash' && e.conflictingWith === 'ENG103.5'));
+
+  const finalsGroup = RDSParser.expandAllGroups(
+    RDSParser.parseSectionGroups('HIS101.1'),
+    ['HIS101.1']
+  )[0];
+  const finalsBlocked = RDSDecision.evaluateGroupDecision({
+    group: finalsGroup,
+    available: ['HIS101.1'],
+    advised: {
+      sections: new Set(['POL101.1']),
+      items: [{ fullCode: 'POL101.1', course: 'POL101', baseCourse: 'POL101', timeText: 'ST 08:00 AM - 09:30 AM' }]
+    },
+    rowsBySection: {
+      'HIS101.1': { seatText: '15(25)', timeText: 'ST 11:20 AM - 12:50 PM' } // same ST Group A final
+    },
+    settings: { autoGrab: true, autoSave: true, blockSameDayFinals: true }
+  });
+  assert.strictEqual(finalsBlocked.action, 'wait');
+  assert.ok(finalsBlocked.events.some(e => e.type === 'finals_block' && e.conflictingWith === 'POL101.1'));
+
+  const finalsWarnOnly = RDSDecision.evaluateGroupDecision({
+    group: finalsGroup,
+    available: ['HIS101.1'],
+    advised: {
+      sections: new Set(['POL101.1']),
+      items: [{ fullCode: 'POL101.1', course: 'POL101', baseCourse: 'POL101', timeText: 'ST 08:00 AM - 09:30 AM' }]
+    },
+    rowsBySection: {
+      'HIS101.1': { seatText: '15(25)', timeText: 'ST 11:20 AM - 12:50 PM' }
+    },
+    settings: { autoGrab: true, autoSave: true, blockSameDayFinals: false }
+  });
+  assert.strictEqual(finalsWarnOnly.action, 'grab');
+  assert.ok(finalsWarnOnly.events.some(e => e.type === 'finals_warn'));
+
+  // 27. Decision Engine: Already-Taken Skip & Notify-Only Mode
+  const takenHold = RDSDecision.evaluateGroupDecision({
+    group: priorityChain,
+    available: parsedCourseTable.sections,
+    advised: parsedFixtureSlip, // holds CSE332.23
+    rowsBySection: parsedCourseTable.rowsBySection,
+    settings: { autoGrab: true, autoSave: true, autoUpgrade: false }
+  });
+  assert.strictEqual(takenHold.action, 'hold', 'Already-taken course with autoUpgrade:false must hold/skip');
+
+  const notifyOnlyDecision = RDSDecision.evaluateGroupDecision({
+    group: eeeGroup,
+    available: ['EEE154.2'],
+    advised: { sections: new Set(), items: [] },
+    rowsBySection: { 'EEE154.2': { seatText: '20(25)', timeText: 'MW 02:40 PM - 04:10 PM' } },
+    settings: { autoGrab: false, autoSave: true, autoPairLabs: false }
+  });
+  assert.strictEqual(notifyOnlyDecision.action, 'notify', 'autoGrab:false must emit notify instead of grab');
+
+  // 28. Backoff & Jitter Polling Delays
+  assert.strictEqual(RDSStorage.calculatePollDelayMs(0.1, false, 0), 1000, '1000ms hard floor must always apply');
+  assert.strictEqual(RDSStorage.calculatePollDelayMs(2.0, true, 0, () => 0.0), 1500, 'Jitter min (-500ms)');
+  assert.strictEqual(RDSStorage.calculatePollDelayMs(2.0, true, 0, () => 1.0), 2500, 'Jitter max (+500ms)');
+  assert.strictEqual(RDSStorage.calculatePollDelayMs(2.0, false, 3), 16000, 'Exponential backoff 2s * 2^3 = 16s');
+  assert.strictEqual(RDSStorage.calculatePollDelayMs(2.0, false, 10), 60000, 'Exponential backoff caps at 60000ms');
+
+  console.log('All RDSParser, Storage, Decision & Updater unit tests PASSED successfully!');
 })();
 

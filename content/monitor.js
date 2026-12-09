@@ -377,49 +377,100 @@
     return { outcome: 'failed', advised };
   }
 
-  // Step 3: Evaluate one target group in priority order
-  async function evaluateGroupTarget(group, gIndex, docContext, available, currentAdvised) {
-    let advised = currentAdvised;
-    const targetEntries = group.targetEntries || [];
-    let anyChange = false;
-    let notifyOnlyHit = null;
-
-    let { heldSection, heldIndex } = RDSParser.getHeldSectionForGroup(group, advised.sections);
-    group.saved = heldSection;
-
-    if (heldIndex === -1 && !state.settings.autoUpgrade) {
-      for (const target of group.targets) {
-        const rule = RDSParser.parseTargetRule(target);
-        if (!rule) continue;
-        const existing = Array.from(advised.sections).find(s => RDSParser.getCourseOnly(s) === rule.course);
-        if (existing) {
-          heldSection = existing;
-          heldIndex = 0;
-          group.saved = existing;
-          break;
+  // Step 3: Evaluate one target group using pure RDSDecision engine and replay UI/actions
+  function collectGroupRowMap(group, docContext) {
+    const rowsBySection = {};
+    for (const entry of (group.targetEntries || [])) {
+      for (const sec of entry.sections) {
+        if (!rowsBySection[sec]) {
+          const data = pageUtils.getSectionRowData(sec, docContext);
+          if (data) rowsBySection[sec] = data;
+        }
+        if (state.settings.autoPairLabs) {
+          const counterpart = RDSParser.isLabCourse(sec)
+            ? RDSParser.getTheoryCourse(sec)
+            : RDSParser.getLabCourse(sec);
+          if (counterpart && !rowsBySection[counterpart]) {
+            const cData = pageUtils.getSectionRowData(counterpart, docContext);
+            if (cData) rowsBySection[counterpart] = cData;
+          }
         }
       }
     }
+    return rowsBySection;
+  }
 
-    if (heldIndex !== -1 && (!state.settings.autoUpgrade || group.type !== 'priority' || heldIndex === 0)) {
-      const heldData = pageUtils.getSectionRowData(heldSection, docContext);
+  function clearNotifyCooldownForSection(section) {
+    for (const key of Object.keys(state.lastNotifyOnlyAlert)) {
+      if (key === section || key.startsWith(`${section} + `)) {
+        delete state.lastNotifyOnlyAlert[key];
+      }
+    }
+  }
+
+  function replayDecisionEvents(gIndex, events) {
+    for (const ev of events) {
+      if (ev.type === 'unparseable' && state.lastUnparseableLog[ev.section] !== ev.seatText) {
+        state.lastUnparseableLog[ev.section] = ev.seatText;
+        hud.addLogEntry('ALERT', `Unrecognized seat text in ${ev.section}: "${ev.seatText}"`);
+      } else if (ev.type === 'paired_unavailable') {
+        console.log(`[RDS Assistant] ${ev.section} is open (${ev.seatInfo.text}) but paired co-requisite ${ev.pairedSection} is ${ev.pairedStatus}. Skipping.`);
+      } else if (ev.type === 'clash') {
+        hud.addLogEntry('CLASH', `${ev.section} clashes with ${ev.conflictingWith} (${ev.conflictingSlot})`);
+        if (state.settings.soundEnabled) RDSAudio.playFail(state.settings.soundVolume);
+      } else if (ev.type === 'paired_clash') {
+        hud.addLogEntry('CLASH', `Paired ${ev.pairedSection} clashes with ${ev.conflictingWith} (${ev.conflictingSlot})`);
+        if (state.settings.soundEnabled) RDSAudio.playFail(state.settings.soundVolume);
+      } else if (ev.type === 'self_clash') {
+        hud.addLogEntry('CLASH', `${ev.section} clashes with its own paired lab ${ev.pairedSection}`);
+      } else if (ev.type === 'finals_block') {
+        const msg = `${ev.section} and ${ev.conflictingWith} share a final-exam day`;
+        const blockKey = `${ev.section}__${ev.conflictingWith}`;
+        if (state.lastFinalsBlockLog[blockKey] !== msg) {
+          state.lastFinalsBlockLog[blockKey] = msg;
+          hud.addLogEntry('FINALS', `${msg} (blocked by settings)`);
+          if (state.settings.soundEnabled) RDSAudio.playFail(state.settings.soundVolume);
+        }
+      } else if (ev.type === 'finals_warn') {
+        hud.addLogEntry('FINALS', `${ev.section} and ${ev.conflictingWith} share a final-exam day`);
+      } else if (ev.type === 'already_taken') {
+        hud.updateGroupCard(gIndex, ev.heldSection, ev.seatInfo, true, ev.heldSection);
+      }
+    }
+  }
+
+  async function evaluateGroupTarget(group, gIndex, docContext, available, currentAdvised) {
+    let advised = currentAdvised;
+    const rowsBySection = collectGroupRowMap(group, docContext);
+
+    const decision = RDSDecision.evaluateGroupDecision({
+      group,
+      available,
+      advised,
+      rowsBySection,
+      settings: state.settings,
+      knownLabBaseCourses: state.knownLabBaseCourses,
+      knownTheoryBaseCourses: state.knownTheoryBaseCourses,
+      parsedGroups: state.parsedGroups
+    });
+
+    group.saved = decision.heldSection || null;
+
+    if (decision.action === 'hold') {
+      const heldData = pageUtils.getSectionRowData(decision.heldSection, docContext);
       const heldSeatInfo = heldData
         ? RDSParser.parseSeats(heldData.seatText)
         : { text: 'Enrolled / Full', isOpen: false, valid: true };
-      hud.updateGroupCard(gIndex, heldSection, heldSeatInfo, true, heldSection);
-      return { advised, anyChange, notifyOnlyHit, aborted: false };
+      hud.updateGroupCard(gIndex, decision.heldSection, heldSeatInfo, true, decision.heldSection);
+      return { advised, anyChange: false, notifyOnlyHit: null, aborted: false };
     }
 
-    const candidateSections = [];
-    for (const entry of targetEntries) {
-      if (heldIndex !== -1 && entry.targetIndex >= heldIndex) {
-        break;
-      }
-      candidateSections.push(...entry.sections);
+    for (const sec of (decision.clearedSections || [])) {
+      clearNotifyCooldownForSection(sec);
     }
 
-    if (candidateSections.length === 0) {
-      for (const target of group.targets) {
+    if (decision.action === 'all_hidden_full' && !decision.foundAnyRow && decision.heldIndex === -1) {
+      for (const target of (group.targets || [])) {
         for (const key of Object.keys(state.lastNotifyOnlyAlert)) {
           if (RDSParser.matchesTargetRule(target, key.split(' + ')[0])) {
             delete state.lastNotifyOnlyAlert[key];
@@ -427,183 +478,53 @@
         }
       }
       hud.updateGroupCardHiddenFull(gIndex);
-      return { advised, anyChange, notifyOnlyHit, aborted: false };
+      return { advised, anyChange: false, notifyOnlyHit: null, aborted: false };
     }
 
-    let foundAnyRow = false;
+    replayDecisionEvents(gIndex, decision.events || []);
 
-    for (let sIndex = 0; sIndex < candidateSections.length; sIndex++) {
-      if (!state.isMonitoring) break;
-      const section = candidateSections[sIndex];
-
-      const data = pageUtils.getSectionRowData(section, docContext);
-      if (!data) {
-        for (const key of Object.keys(state.lastNotifyOnlyAlert)) {
-          if (key === section || key.startsWith(`${section} + `)) {
-            delete state.lastNotifyOnlyAlert[key];
-          }
-        }
-        continue;
+    if (decision.lastSeenSection && decision.lastSeenSeatInfo) {
+      if (!decision.heldSection) {
+        hud.updateGroupCard(gIndex, decision.lastSeenSection, decision.lastSeenSeatInfo, false, null);
+      } else if (decision.lastSeenSeatInfo.isOpen) {
+        hud.updateGroupCard(gIndex, decision.lastSeenSection, decision.lastSeenSeatInfo, false, decision.heldSection);
       }
-      foundAnyRow = true;
+    }
 
-      const seatInfo = RDSParser.parseSeats(data.seatText);
-      if (!seatInfo.valid && data.seatText && state.lastUnparseableLog[section] !== data.seatText) {
-        state.lastUnparseableLog[section] = data.seatText;
-        hud.addLogEntry('ALERT', `Unrecognized seat text in ${section}: "${data.seatText}"`);
-      }
+    let anyChange = false;
+    let notifyOnlyHit = null;
 
-      if (!heldSection) {
-        hud.updateGroupCard(gIndex, section, seatInfo, false, null);
-      } else if (seatInfo.isOpen) {
-        hud.updateGroupCard(gIndex, section, seatInfo, false, heldSection);
-      }
-
-      if (!seatInfo.isOpen) {
-        for (const key of Object.keys(state.lastNotifyOnlyAlert)) {
-          if (key === section || key.startsWith(`${section} + `)) {
-            delete state.lastNotifyOnlyAlert[key];
-          }
-        }
-        continue;
-      }
-
-      let pairedSection = null;
-      let pairedData = null;
-      let pairedSeatInfo = null;
-
-      if (state.settings.autoPairLabs) {
-        const isLab = RDSParser.isLabCourse(section);
-        const baseCourse = RDSParser.getBaseCourse(section);
-        const counterpart = isLab ? RDSParser.getTheoryCourse(section) : RDSParser.getLabCourse(section);
-        const counterpartCourse = RDSParser.getCourseOnly(counterpart);
-
-        const counterpartKnown =
-          available.includes(counterpart) ||
-          available.some(s => RDSParser.getCourseOnly(s) === counterpartCourse) ||
-          Array.from(advised.sections).some(s => RDSParser.getCourseOnly(s) === counterpartCourse) ||
-          (!isLab && state.knownLabBaseCourses.has(baseCourse)) ||
-          (isLab && state.knownTheoryBaseCourses.has(baseCourse)) ||
-          state.parsedGroups.some(g => g.targets.some(t => RDSParser.getCourseOnly(t) === counterpartCourse));
-
-        if (counterpartKnown) {
-          pairedSection = counterpart;
-          pairedData = pageUtils.getSectionRowData(pairedSection, docContext);
-          if (pairedData) {
-            pairedSeatInfo = RDSParser.parseSeats(pairedData.seatText);
-          }
-        }
-      }
-
-      if (pairedSection) {
-        if (!pairedData || !pairedSeatInfo || !pairedSeatInfo.isOpen) {
-          const pairedStatus = pairedSeatInfo ? pairedSeatInfo.text : 'Full / Hidden';
-          console.log(`[RDS Assistant] ${section} is open (${seatInfo.text}) but paired co-requisite ${pairedSection} is ${pairedStatus}. Skipping.`);
-          continue;
-        }
-      }
-
-      const ignoreCourses = [
-        RDSParser.getCourseOnly(section),
-        RDSParser.getBaseCourse(section)
-      ];
-      if (pairedSection) {
-        ignoreCourses.push(RDSParser.getCourseOnly(pairedSection));
-        ignoreCourses.push(RDSParser.getBaseCourse(pairedSection));
-      }
-
-      const primaryClash = pageUtils.checkScheduleConflict(section, data.timeText, advised, ignoreCourses);
-      if (primaryClash.hasConflict) {
-        hud.addLogEntry('CLASH', `${section} clashes with ${primaryClash.conflictingWith} (${primaryClash.conflictingSlot})`);
-        if (state.settings.soundEnabled) RDSAudio.playFail(state.settings.soundVolume);
-        continue;
-      }
-
-      if (pairedSection && pairedData) {
-        const pairedClash = pageUtils.checkScheduleConflict(pairedSection, pairedData.timeText, advised, ignoreCourses);
-        if (pairedClash.hasConflict) {
-          hud.addLogEntry('CLASH', `Paired ${pairedSection} clashes with ${pairedClash.conflictingWith} (${pairedClash.conflictingSlot})`);
-          if (state.settings.soundEnabled) RDSAudio.playFail(state.settings.soundVolume);
-          continue;
-        }
-
-        if (data.timeText && pairedData.timeText && RDSParser.hasTimeConflict(data.timeText, pairedData.timeText)) {
-          hud.addLogEntry('CLASH', `${section} clashes with its own paired lab ${pairedSection}`);
-          continue;
-        }
-      }
-
-      const finalsEntries = [{ code: section, data }];
-      if (pairedSection && pairedData) {
-        finalsEntries.push({ code: pairedSection, data: pairedData });
-      }
-      let finalsBlocked = false;
-      for (const fEntry of finalsEntries) {
-        const finalsCheck = pageUtils.checkFinalsConflicts(fEntry.code, fEntry.data.timeText, advised, ignoreCourses);
-        if (finalsCheck.hasConflict) {
-          for (const clash of finalsCheck.conflicts) {
-            const msg = `${fEntry.code} and ${clash.conflictingWith} share a final-exam day`;
-            if (state.settings.blockSameDayFinals) {
-              const blockKey = `${fEntry.code}__${clash.conflictingWith}`;
-              if (state.lastFinalsBlockLog[blockKey] !== msg) {
-                state.lastFinalsBlockLog[blockKey] = msg;
-                hud.addLogEntry('FINALS', `${msg} (blocked by settings)`);
-                if (state.settings.soundEnabled) RDSAudio.playFail(state.settings.soundVolume);
-              }
-              finalsBlocked = true;
-            } else {
-              hud.addLogEntry('FINALS', msg);
-            }
-          }
-        }
-      }
-      if (finalsBlocked) {
-        continue;
-      }
-
-      if (!state.isMonitoring) break;
-
-      const takenCheck = RDSParser.shouldSkipAlreadyTaken(section, group, advised.sections, state.settings.autoUpgrade);
-      if (takenCheck.skip) {
-        hud.updateGroupCard(gIndex, takenCheck.heldSection || section, seatInfo, true, takenCheck.heldSection || section);
-        continue;
-      }
-
+    if (decision.action === 'grab' || decision.action === 'upgrade' || decision.action === 'notify') {
       const execResult = await executeOrNotifyTarget({
         gIndex,
-        section,
-        data,
-        seatInfo,
-        heldSection,
-        pairedSection,
-        pairedData,
+        section: decision.section,
+        data: decision.data,
+        seatInfo: decision.seatInfo,
+        heldSection: decision.heldSection,
+        pairedSection: decision.pairedSection,
+        pairedData: decision.pairedData,
         advised,
         docContext
       });
       advised = execResult.advised;
 
       if (execResult.outcome === 'abort' || execResult.outcome === 'stopped_on_save') {
-        return { advised, anyChange: true, notifyOnlyHit, aborted: true };
+        return { advised, anyChange: true, notifyOnlyHit: null, aborted: true };
       }
       if (execResult.outcome === 'notify') {
-        if (!notifyOnlyHit) notifyOnlyHit = execResult.notifyDisplay;
-        continue;
-      }
-      if (execResult.outcome === 'saved') {
-        group.saved = section;
+        notifyOnlyHit = execResult.notifyDisplay;
+      } else if (execResult.outcome === 'saved') {
+        group.saved = decision.section;
         anyChange = true;
-        break;
       }
     }
 
-    if (!foundAnyRow && heldIndex === -1) {
-      hud.updateGroupCardHiddenFull(gIndex);
-    } else if (heldIndex !== -1) {
-      const heldData = pageUtils.getSectionRowData(heldSection, docContext);
+    if (decision.heldIndex !== -1 && !anyChange) {
+      const heldData = pageUtils.getSectionRowData(decision.heldSection, docContext);
       const heldSeatInfo = heldData
         ? RDSParser.parseSeats(heldData.seatText)
         : { text: 'Enrolled / Full', isOpen: false, valid: true };
-      hud.updateGroupCard(gIndex, heldSection, heldSeatInfo, true, heldSection);
+      hud.updateGroupCard(gIndex, decision.heldSection, heldSeatInfo, true, decision.heldSection);
     }
 
     return { advised, anyChange, notifyOnlyHit, aborted: false };

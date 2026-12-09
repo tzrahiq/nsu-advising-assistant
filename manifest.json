@@ -55,6 +55,7 @@
         "utils/parser.js",
         "utils/finals.js",
         "utils/storage.js",
+        "utils/decision.js",
         "content/audio-synth.js",
         "content/page-utils.js",
         "content/login-helper.js",

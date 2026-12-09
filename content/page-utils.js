@@ -148,28 +148,7 @@
   }
 
   function getAvailableSectionsOnPage(docContext = document) {
-    const rootDoc = docContext || document;
-    const sections = new Set();
-
-    const clistRows = rootDoc.querySelectorAll("tr[id^='clist'], [id^='clist']");
-    clistRows.forEach(r => {
-      const firstCell = r.querySelector('td');
-      const cellText = (firstCell ? firstCell.textContent : r.textContent || '').trim();
-      const match = cellText.match(/\b([A-Za-z]{2,5}\s*\d{3}[A-Za-z0-9]*\s*\.\s*\d+)\b/);
-      if (match) {
-        sections.add(RDSParser.normalizeSection(match[1]));
-      }
-    });
-
-    const cells = rootDoc.querySelectorAll('#courseList td, td');
-    cells.forEach(c => {
-      const text = (c.textContent || '').trim();
-      if (/^[A-Za-z]{2,5}\s*\d{3}[A-Za-z0-9]*\s*\.\s*\d+$/.test(text)) {
-        sections.add(RDSParser.normalizeSection(text));
-      }
-    });
-
-    return Array.from(sections);
+    return RDSDecision.getAvailableSections(docContext || document);
   }
 
   function getAdvisedList(docContext = document) {
@@ -228,30 +207,7 @@
   }
 
   function checkScheduleConflict(candidateSection, candidateTimeText, advised, ignoreCourses = []) {
-    if (!candidateTimeText) return { hasConflict: false };
-    const targetSlots = RDSParser.parseTimeSlots(candidateTimeText);
-    if (!targetSlots.length) return { hasConflict: false };
-
-    const targetCourse = RDSParser.getCourseOnly(candidateSection);
-    const targetBase = RDSParser.getBaseCourse(candidateSection);
-
-    for (const item of advised.items) {
-      if (item.fullCode === candidateSection) continue;
-
-      if (item.course === targetCourse || item.baseCourse === targetBase || ignoreCourses.includes(item.course) || ignoreCourses.includes(item.baseCourse)) {
-        continue;
-      }
-
-      if (item.timeText && RDSParser.hasTimeConflict(targetSlots, item.timeText)) {
-        return {
-          hasConflict: true,
-          conflictingWith: item.fullCode,
-          conflictingSlot: item.timeText
-        };
-      }
-    }
-
-    return { hasConflict: false };
+    return RDSDecision.checkScheduleConflict(candidateSection, candidateTimeText, advised, ignoreCourses);
   }
 
   function checkFinalsConflicts(candidateSection, candidateTimeText, advised, ignoreCourses = []) {
