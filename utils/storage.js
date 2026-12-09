@@ -25,7 +25,8 @@
     sessionHeartbeat: true,   // Silent 5-minute ping to keep session alive
     autoPairLabs: true,       // Automatically pair theory with lab (e.g. CSE215 + CSE215L)
     blockSameDayFinals: false,// Block grabbing courses that share a final-exam day (default: warn only)
-    backgroundKeepAlive: true // Audio keep-alive to prevent background tab throttling
+    backgroundKeepAlive: true,// Audio keep-alive to prevent background tab throttling
+    debug: false              // Verbose console logging (default: off)
   };
 
   const DEFAULT_PROFILES = [

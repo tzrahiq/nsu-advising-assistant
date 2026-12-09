@@ -9,10 +9,8 @@
   if (root.__RDS_ASSISTANT_CONTENT_LOADED__) return;
   root.__RDS_ASSISTANT_CONTENT_LOADED__ = true;
 
-  console.log('[RDS Assistant] Content script initialized on', window.location.href);
-
   const RDSApp = root.RDSApp;
-  const { state, selectors, pageUtils, loginHelper, hud, grab, monitor, SESSION_REDIRECT_KEY } = RDSApp;
+  const { state, selectors, pageUtils, loginHelper, hud, grab, monitor, log, SESSION_REDIRECT_KEY } = RDSApp;
 
   async function init() {
     try {
@@ -20,7 +18,7 @@
       state.activeProfile = await RDSStorage.getActiveProfile();
       state.currentLogs = await RDSStorage.getLogs();
     } catch (err) {
-      console.error('[RDS Assistant] Storage load warning:', err);
+      log.error('Storage load warning:', err);
       state.settings = state.settings && Object.keys(state.settings).length ? state.settings : {
         interval: 2.0,
         jitter: true,
@@ -40,10 +38,13 @@
         sessionHeartbeat: true,
         autoPairLabs: true,
         blockSameDayFinals: false,
-        backgroundKeepAlive: true
+        backgroundKeepAlive: true,
+        debug: false
       };
       state.currentLogs = Array.isArray(state.currentLogs) ? state.currentLogs : [];
     }
+
+    log('Content script initialized on', window.location.href);
 
     const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
     const userField = pageUtils.getVisibleField(selectors.USERNAME);
@@ -82,7 +83,7 @@
     } else if (pageInfo.shouldRedirectToAdvising && state.settings.autoRedirectToAdvising && !sessionStorage.getItem(SESSION_REDIRECT_KEY)) {
       sessionStorage.setItem(SESSION_REDIRECT_KEY, '1');
       const targetUrl = pageUtils.getAdvisingTargetUrl();
-      console.log('[RDS Assistant] Redirecting to advising window:', targetUrl);
+      log('Redirecting to advising window:', targetUrl);
       window.location.href = targetUrl;
       return;
     }
@@ -99,7 +100,7 @@
       const shouldAutoStart = RDSStorage.shouldAutoStart(monState, state.settings, isAdvisingPage);
 
       if (shouldAutoStart) {
-        console.log('[RDS Assistant] Auto-starting monitoring...');
+        log('Auto-starting monitoring...');
         setTimeout(() => {
           if (!state.isMonitoring) monitor.startMonitoring(true);
         }, 500);
@@ -147,6 +148,7 @@
       if (areaName !== 'local') return;
       if (changes.rds_settings && changes.rds_settings.newValue) {
         state.settings = { ...state.settings, ...changes.rds_settings.newValue };
+        grab.setBridgeDebug(Boolean(state.settings.debug));
         const slider = document.getElementById('rds-interval-slider');
         if (slider && changes.rds_settings.newValue.interval !== undefined) {
           slider.value = state.settings.interval;

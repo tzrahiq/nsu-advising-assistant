@@ -70,7 +70,16 @@
     window.postMessage({
       source: 'RDS_CONTENT_SCRIPT',
       action: 'SET_AUTOMATION',
-      payload: { active: Boolean(active) },
+      payload: { active: Boolean(active), debug: Boolean(state.settings.debug) },
+      requestId: Date.now()
+    }, '*');
+  }
+
+  function setBridgeDebug(debug) {
+    window.postMessage({
+      source: 'RDS_CONTENT_SCRIPT',
+      action: 'SET_DEBUG',
+      payload: { debug: Boolean(debug) },
       requestId: Date.now()
     }, '*');
   }
@@ -79,6 +88,7 @@
     window.postMessage({
       source: 'RDS_CONTENT_SCRIPT',
       action: 'PING',
+      payload: { debug: Boolean(state.settings.debug) },
       requestId: Date.now()
     }, '*');
   }
@@ -237,7 +247,7 @@
               }
             }
           } catch (verifyErr) {
-            console.warn(`[RDS Assistant] Save verification fetch notice (#${verifyTry + 1}):`, verifyErr);
+            RDSApp.log.warn(`Save verification fetch notice (#${verifyTry + 1}):`, verifyErr);
           }
 
           if (failureAlert) {
@@ -264,6 +274,7 @@
     classifyRDSAlert,
     setupBridgeListener,
     setBridgeAutomation,
+    setBridgeDebug,
     checkBridgeConnection,
     triggerSaveAdvising,
     triggerExecOnclick,

@@ -82,7 +82,7 @@
 
     if (!userField && !passField && !turnstileElem) return;
 
-    console.log('[RDS Assistant] Login portal detected');
+    RDSApp.log('Login portal detected');
 
     const formContainer = (passField && passField.closest('form')) ||
                           (userField && userField.closest('form')) ||
@@ -217,7 +217,7 @@
           const nextBtn = findLoginSubmitButton(activeForm, 'username');
           if (nextBtn || activeForm) {
             step1Submitted = true;
-            console.log('[RDS Assistant] Step 1 filled, submitting username...');
+            RDSApp.log('Step 1 filled, submitting username...');
             setLoginStatus('Advancing to Step 2...', '#38bdf8');
             watchForDynamicStep2();
             setTimeout(() => submitLoginForm(activeForm, nextBtn), 250);
@@ -254,7 +254,7 @@
           cleanupActiveWatchers();
           cleanupActiveWatchers = null;
         }
-        console.log(`[RDS Assistant] Auto-submitting login (${reason})...`);
+        RDSApp.log(`Auto-submitting login (${reason})...`);
         setLoginStatus('Submitting login...', '#34d399');
 
         setTimeout(() => {

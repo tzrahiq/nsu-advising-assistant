@@ -49,6 +49,26 @@
     LOGIN_MARKUP: SEL_LOGIN_MARKUP
   };
 
+  function log(...args) {
+    if (RDSApp.state.settings && RDSApp.state.settings.debug) {
+      console.log('[RDS Assistant]', ...args);
+    }
+  }
+
+  log.warn = function (...args) {
+    if (RDSApp.state.settings && RDSApp.state.settings.debug) {
+      console.warn('[RDS Assistant]', ...args);
+    }
+  };
+
+  log.error = function (...args) {
+    if (RDSApp.state.settings && RDSApp.state.settings.debug) {
+      console.error('[RDS Assistant]', ...args);
+    }
+  };
+
+  RDSApp.log = log;
+
   function sleepMs(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }

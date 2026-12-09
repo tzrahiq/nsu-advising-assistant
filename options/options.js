@@ -33,6 +33,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const inputSessionHeartbeat = document.getElementById('setting-session-heartbeat');
   const inputKeepAlive = document.getElementById('setting-keepalive');
   const inputAutofill = document.getElementById('setting-autofill');
+  const inputDebug = document.getElementById('setting-debug');
 
   // Sound Elements
   const inputSoundEnabled = document.getElementById('setting-sound-enabled');
@@ -110,6 +111,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (inputSessionHeartbeat) inputSessionHeartbeat.checked = Boolean(settings.sessionHeartbeat);
     if (inputKeepAlive) inputKeepAlive.checked = Boolean(settings.backgroundKeepAlive);
     inputAutofill.checked = Boolean(settings.autoFillLogin);
+    if (inputDebug) inputDebug.checked = Boolean(settings.debug);
 
     // Populate Sound Inputs
     inputSoundEnabled.checked = Boolean(settings.soundEnabled);
@@ -298,6 +300,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       sessionHeartbeat: inputSessionHeartbeat ? inputSessionHeartbeat.checked : true,
       backgroundKeepAlive: inputKeepAlive ? inputKeepAlive.checked : true,
       autoFillLogin: inputAutofill.checked,
+      debug: inputDebug ? inputDebug.checked : false,
       soundEnabled: inputSoundEnabled.checked,
       soundVolume: parseFloat(inputSoundVolume.value)
     };

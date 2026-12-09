@@ -11,12 +11,19 @@
   window.__RDS_ASSISTANT_BRIDGE_INSTALLED__ = true;
 
   let automationActive = false;
+  let bridgeDebug = false;
+
+  function bridgeLog(...args) {
+    if (bridgeDebug) {
+      console.log('[RDS Assistant Bridge]', ...args);
+    }
+  }
 
   // Intercept window.alert without breaking manual page flows
   const originalAlert = window.alert;
   window.alert = function (message) {
     const text = String(message || '');
-    console.log('[RDS Assistant Bridge] Alert caught:', text);
+    bridgeLog('Alert caught:', text);
 
     // Notify the content script via postMessage
     window.postMessage({
@@ -45,6 +52,14 @@
 
     if (action === 'SET_AUTOMATION') {
       automationActive = Boolean(payload && payload.active);
+      if (payload && payload.debug !== undefined) {
+        bridgeDebug = Boolean(payload.debug);
+      }
+      return;
+    }
+
+    if (action === 'SET_DEBUG') {
+      bridgeDebug = Boolean(payload && payload.debug);
       return;
     }
 
@@ -116,6 +131,9 @@
     }
 
     if (action === 'PING') {
+      if (payload && payload.debug !== undefined) {
+        bridgeDebug = Boolean(payload.debug);
+      }
       window.postMessage({
         source: 'RDS_BRIDGE',
         type: 'PONG',
@@ -126,6 +144,6 @@
     }
   });
 
-  console.log('[RDS Assistant] Main world page bridge active.');
+  bridgeLog('Main world page bridge active.');
 })();
 

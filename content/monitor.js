@@ -36,14 +36,14 @@
           resolveAcquire(true);
         });
       }).catch((err) => {
-        console.warn('[RDS Assistant] Lock acquisition warning:', err);
+        RDSApp.log.warn('Lock acquisition warning:', err);
         resolveAcquire(true);
       });
     });
   }
 
   async function handleSessionExpired(source = 'Monitor') {
-    console.warn(`[RDS Assistant] Session expired detected by ${source}!`);
+    RDSApp.log.warn(`Session expired detected by ${source}!`);
     if (state.isMonitoring) {
       await stopMonitoring({ userStopped: false, reason: 'Session expired' });
     }
@@ -61,7 +61,7 @@
     if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
     if (!state.settings.sessionHeartbeat) return;
 
-    console.log('[RDS Assistant] Session heartbeat armed (5-min ping)');
+    RDSApp.log('Session heartbeat armed (5-min ping)');
     state.heartbeatTimer = setInterval(async () => {
       try {
         const res = await fetch(`${window.location.origin}/students/`, { cache: 'no-store' });
@@ -70,11 +70,11 @@
           if (pageUtils.isSessionExpiredResponse(res, text)) {
             await handleSessionExpired('Heartbeat');
           } else {
-            console.log('[RDS Assistant] Heartbeat: Session confirmed active.');
+            RDSApp.log('Heartbeat: Session confirmed active.');
           }
         }
       } catch (e) {
-        console.warn('[RDS Assistant] Heartbeat ping notice:', e);
+        RDSApp.log.warn('Heartbeat ping notice:', e);
       }
     }, 5 * 60 * 1000);
   }
@@ -260,7 +260,7 @@
     } catch (syncErr) {
       if (!state.isMonitoring) return { docContext, aborted: true };
       state.backoffFailures = Math.min(state.backoffFailures + 1, 6);
-      console.warn('[RDS Assistant] Server background sync error:', syncErr);
+      RDSApp.log.warn('Server background sync error:', syncErr);
       hud.addLogEntry('ERROR', `Network sync failed (${syncErr.message}); backing off (#${state.backoffFailures})`);
     }
 
@@ -343,7 +343,7 @@
       };
     }
 
-    console.log(`[RDS Assistant] Attempting ${actionName}: ${targetDisplay}`);
+    RDSApp.log(`Attempting ${actionName}: ${targetDisplay}`);
     if (state.settings.soundEnabled) RDSAudio.playAlert(state.settings.soundVolume);
 
     hud.updateHUDStatus('Grabbing', `${actionName}: Grabbing ${targetDisplay}...`, 'grabbing');
@@ -414,7 +414,7 @@
         state.lastUnparseableLog[ev.section] = ev.seatText;
         hud.addLogEntry('ALERT', `Unrecognized seat text in ${ev.section}: "${ev.seatText}"`);
       } else if (ev.type === 'paired_unavailable') {
-        console.log(`[RDS Assistant] ${ev.section} is open (${ev.seatInfo.text}) but paired co-requisite ${ev.pairedSection} is ${ev.pairedStatus}. Skipping.`);
+        RDSApp.log(`${ev.section} is open (${ev.seatInfo.text}) but paired co-requisite ${ev.pairedSection} is ${ev.pairedStatus}. Skipping.`);
       } else if (ev.type === 'clash') {
         hud.addLogEntry('CLASH', `${ev.section} clashes with ${ev.conflictingWith} (${ev.conflictingSlot})`);
         if (state.settings.soundEnabled) RDSAudio.playFail(state.settings.soundVolume);
@@ -622,7 +622,7 @@
       }
     } catch (err) {
       state.backoffFailures = Math.min(state.backoffFailures + 1, 6);
-      console.error('[RDS Assistant] Error in monitor cycle:', err);
+      RDSApp.log.error('Error in monitor cycle:', err);
       hud.addLogEntry('ERROR', err.message);
     }
 

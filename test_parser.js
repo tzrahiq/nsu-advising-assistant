@@ -699,6 +699,33 @@ assert.strictEqual(finalsConflictRes.conflictingWith, 'EEE141.2');
   assert.strictEqual(RDSStorage.calculatePollDelayMs(2.0, false, 3), 16000, 'Exponential backoff 2s * 2^3 = 16s');
   assert.strictEqual(RDSStorage.calculatePollDelayMs(2.0, false, 10), 60000, 'Exponential backoff caps at 60000ms');
 
+  // 29. Debug Logging Setting (default off) & RDSApp.log helper
+  const defaultDebugSettings = await RDSStorage.getSettings();
+  assert.strictEqual(defaultDebugSettings.debug, false, 'debug setting must default to false');
+
+  const vm = require('vm');
+  let capturedLogs = [];
+  const logSandbox = {
+    console: {
+      log: (...a) => capturedLogs.push(['log', ...a]),
+      warn: (...a) => capturedLogs.push(['warn', ...a]),
+      error: (...a) => capturedLogs.push(['error', ...a])
+    },
+    URL
+  };
+  logSandbox.window = logSandbox;
+  logSandbox.globalThis = logSandbox;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'content', 'page-utils.js'), 'utf8'), logSandbox);
+
+  logSandbox.RDSApp.log('hidden message');
+  logSandbox.RDSApp.log.warn('hidden warn');
+  assert.strictEqual(capturedLogs.length, 0, 'RDSApp.log must stay silent when debug is off');
+
+  logSandbox.RDSApp.state.settings.debug = true;
+  logSandbox.RDSApp.log('visible message');
+  logSandbox.RDSApp.log.warn('visible warn');
+  assert.strictEqual(capturedLogs.length, 2, 'RDSApp.log must forward logs when debug is true');
+
   console.log('All RDSParser, Storage, Decision & Updater unit tests PASSED successfully!');
 })();
 

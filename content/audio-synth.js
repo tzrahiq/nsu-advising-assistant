@@ -12,6 +12,13 @@
   let keepAliveGain = null;
   const stateListeners = new Set();
 
+  function audioLog(level, ...args) {
+    if (root.RDSApp && typeof root.RDSApp.log === 'function') {
+      const fn = level === 'warn' ? root.RDSApp.log.warn : root.RDSApp.log;
+      fn(...args);
+    }
+  }
+
   function notifyStateChange(state) {
     stateListeners.forEach((cb) => {
       try {
@@ -176,7 +183,7 @@
         notifyStateChange(ctx.state);
         return ctx.state === 'running';
       } catch (e) {
-        console.warn('[RDSAudio] Failed to unlock audio context:', e);
+        audioLog('warn', '[RDSAudio] Failed to unlock audio context:', e);
         return false;
       }
     },
@@ -202,11 +209,11 @@
           keepAliveGain.connect(ctx.destination);
 
           keepAliveNode.start();
-          console.log('[RDSAudio] Inaudible background keep-alive armed (state:', ctx.state, ')');
+          audioLog('log', '[RDSAudio] Inaudible background keep-alive armed (state:', ctx.state, ')');
         }
         return ctx.state === 'running';
       } catch (e) {
-        console.warn('[RDSAudio] Keep-alive init warning:', e);
+        audioLog('warn', '[RDSAudio] Keep-alive init warning:', e);
         return false;
       }
     },
