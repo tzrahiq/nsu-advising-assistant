@@ -58,8 +58,8 @@ English
 |---|---|---|
 | `storage` | permissions | Required to locally store student target sections, priority lists, custom settings, and activity logs (`chrome.storage.local`). |
 | `notifications` | permissions | Required to send desktop alert notifications when a target course seat is secured or if the portal session expires. |
-| `tabs` | permissions | Required to detect whether the user has the NSU RDS advising tab open and switch focus to or open the advising tab. |
-| `https://rds3.northsouth.edu/*`, `https://advising.northsouth.edu/*` | host_permissions | Scoped strictly to North South University's RDS student portals to read course table availability and trigger section registration. |
+| `alarms` | permissions | Required to run periodic update checks (`chrome.alarms`). |
+| `https://rds3.northsouth.edu/*`, `https://advising.northsouth.edu/*` | host_permissions | Scoped strictly to North South University's RDS student portals to read course table availability, switch to the portal tab, and trigger section registration. |
 
 ## Privacy & Data Use
 
